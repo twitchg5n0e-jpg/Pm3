@@ -28,7 +28,6 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | --- | --- |
 | `steuerung/` | **C++-Hauptprogramm**: Zustandsmaschine, Motor, Endschalter, Wägezelle, CSV in `daten/messungen/` |
 | `steuerung/src/hardware/pins.hpp` | alle Pins und Hardware-Werte an einem Ort |
-| `steuerung/simulation/` | simulierte Hardware (Motor, Wägezelle, Endschalter) zum Testen ohne Prüfstand: `SIM=1 ./start.sh` |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |
 | `webserver/kamera.py` | 4 ArUco-Marker finden, Bild entzerren (fester Massstab 10 px/mm) |
 | `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`) |
@@ -85,8 +84,6 @@ Handy (web/index.html)
 
 ## Ohne Prüfstand testen
 
-- Ganzer Ablauf ohne Hardware: `SIM=1 ./start.sh`. Motor, Wägezelle und Endschalter sind dann simuliert (`steuerung/simulation/gpio_simulation.cpp`), alles andere ist das echte Programm. Läuft auf jedem Linux-Rechner, auch am Laptop oder auf einem Pi 5. Die simulierte Probe verhält sich wie PLA (Typ 5A, 4 × 2 mm: 0.3 mm Spiel, E = 3000 MPa, Bruch bei 3 % Dehnung und ca. 380 N). Das Handy muss zwei ruhende Linien zwischen den Markern sehen (z. B. auf Papier). Ohne echte Probe rechnet die Simulation die Dehnung der simulierten Probe zum gemessenen Linienabstand dazu (`SIM_DEHNUNG=1`, setzt `start.sh` bei `SIM=1` selbst), so kommt der Test mit den Standardwerten in etwa 45 s zum Bruch. Mit echter, gedehnter Probe oder von Hand auseinandergezogenen Linien: `SIM=1 SIM_DEHNUNG=0 ./start.sh`.
-- Automatische Prüfung der Steuerung (ohne Handy, spielt Webserver und Kamera selbst): `python3 tests/pruefablauf.py` – 8 Abläufe (Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt …) und Vergleich der Kennwerte mit der simulierten Probe. Vorher `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build`.
 - Genauigkeit der Linienmessung: `python3 tests/optik_aufloesung.py` (künstliche Bilder, Rauschen und Fehler in µm).
 - Handy-Seite allein: `web/index.html?demo` über einen Webserver öffnen, simuliert einen Zugversuch.
 - Webserver am Laptop ohne Zertifikat: `venv/bin/python webserver/server.py --http` (die Kamera geht dann nicht, Safari verlangt HTTPS).

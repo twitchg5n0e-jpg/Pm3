@@ -76,7 +76,7 @@ constexpr unsigned HX711_TIMEOUT_MS = 200;
 constexpr double WAEGEZELLE_FAKTOR_N = 0.0001;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten
-// lag die Kurve in der Simulation bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).
+// lag die Kurve bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).
 constexpr unsigned WAEGEZELLE_MITTELWERT = 1;
 // Erdbeschleunigung fuer Kalibriergewicht (g) -> Kraft (N).
 constexpr double ERDBESCHLEUNIGUNG = 9.81;

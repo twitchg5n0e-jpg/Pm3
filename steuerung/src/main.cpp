@@ -70,7 +70,6 @@
 #include <thread>
 #include <vector>
 
-#include "hardware/gpio/gpio.hpp"
 #include "hardware/motor/motor.hpp"
 #include "hardware/pins.hpp"
 #include "hardware/sensoren/waegezelle.hpp"
@@ -97,7 +96,7 @@ constexpr double E_MODUL_BIS_PROZENT = 0.25;      // ... und 0.25 % Dehnung bere
 constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den 0.25 % Dehnung
                                                   // der Probenlaenge braucht, immer noch keine 0.25 %, wird trotzdem
                                                   // auf die Pruefgeschwindigkeit umgeschaltet (sonst faehrt der
-                                                  // ganze Test mit 1 mm/min, z. B. Linien auf Papier in der Simulation)
+                                                  // ganze Test mit 1 mm/min, z. B. Linien auf Papier statt auf einer Probe)
 constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 50 % der Hoechstkraft ...
 constexpr double BRUCH_MIN_KRAFT_N = 10;          // ... aber erst, wenn die Hoechstkraft mindestens so gross war
                                                   // (sonst waere Rauschen am Anfang schon ein "Bruch")
@@ -656,7 +655,7 @@ static void kennwerteBerechnen() {
     // Zeitfenster: vom ersten Punkt, dessen geglaettete Dehnung E_MODUL_VON erreicht, bis zum letzten mit hoechstens
     // E_MODUL_BIS. Alle Punkte dazwischen zaehlen, auch wenn einer wegen des Rauschens ausserhalb liegt. Wuerde man
     // jeden Punkt einzeln nach der verrauschten Dehnung auswaehlen, fielen genau die Ausreisser weg: die Dehnung pro
-    // Sekunde wird zu klein und E zu gross (Simulation mit 15 um Kamerarauschen: +34 % statt +10 %).
+    // Sekunde wird zu klein und E zu gross (mit 15 um Kamerarauschen: +34 % statt +10 %).
     std::size_t von = 0;
     while (von < r.size() && glatt[von] < einstellung::E_MODUL_VON_PROZENT) ++von;
     std::size_t bis = von;  // eins nach dem letzten Punkt im Fenster
@@ -876,9 +875,7 @@ int main() {
             if (befehl == "stopp") motor::stop();
             if (befehl == "optik") {  // Linienabstand von der Kamera (mm), kommt bei jedem Kamerabild
                 double mm = 0;
-                const double eps = gpio::simulierteDehnung();  // nur Simulation ohne echte Probe, sonst -1
-                if ((in >> mm) && eps >= 0) mm *= 1 + eps;
-                if (in) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; }
+                if (in >> mm) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; }
             }
 
             // --- 4. Fehler? Dann sofort in den Zustand FEHLER ---
