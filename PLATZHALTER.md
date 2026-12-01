@@ -6,7 +6,7 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 ## Muss vor dem ersten echten Test bestimmt werden
 
 ### 1. Weg pro Motorschritt – `WEG_PRO_SCHRITT_MM`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 49
+- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 53
 - **Jetzt:** `0.000625` mm (angenommen: 2 mm Spindelsteigung, 200 Schritte/Umdrehung, 1/16 Mikroschritt)
 - **Wofür:** Daraus wird die Zuggeschwindigkeit (mm/min) in die Schrittperiode umgerechnet und die
   Höchstgeschwindigkeit begrenzt (`60e6 * WEG_PRO_SCHRITT_MM / SCHRITT_PERIODE_MIN_US` = 75 mm/min).
@@ -15,7 +15,7 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
   Klemme mit Messschieber messen, Weg / Schritte eintragen. Mikroschritt-Einstellung des DRV8434S beachten.
 
 ### 2. Kraftfaktor der Wägezelle – `WAEGEZELLE_FAKTOR_N`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 104
+- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 111
 - **Jetzt:** `0.0001` N pro Rohwert (Schätzung)
 - **Wofür:** Rohwert des HX711 → Newton. Alle Kräfte, Spannungen, Rm, E-Modul, Bruch- und Überlasterkennung hängen daran.
 - **So bestimmen:** `werkzeuge/motor_tasten` starten (tariert beim Start, zeigt Counts an, `DMS_FAKTOR = 1`).
@@ -29,12 +29,15 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 
 | Was | Wo | Jetzt | Prüfen |
 | --- | --- | --- | --- |
-| Drehrichtung | `pins.hpp` Z. 43 `DIR_RECHTS` und `main.cpp` Z. 89 `ZUG_RICHTUNG` | `true`, `'r'` | Zieht der Motor bei «Test starten» die Klemmen auseinander? Sonst `DIR_RECHTS` umdrehen. Endschalter rechts muss in Zugrichtung liegen. |
-| Motorstrom | `pins.hpp` Z. 57 `STROM_PROZENT` | 50 % | Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. |
-| Höchste Schrittrate | `pins.hpp` Z. 53 `SCHRITT_PERIODE_MIN_US` | 500 µs | Bei Schrittverlust grösser machen. |
+| Drehrichtung | `pins.hpp` Z. 47 `DIR_RECHTS` und `main.cpp` Z. 89 `ZUG_RICHTUNG` | `true`, `'r'` | Zieht der Motor bei «Test starten» die Klemmen auseinander? Sonst `DIR_RECHTS` umdrehen. Endschalter rechts muss in Zugrichtung liegen. |
+| Motorstrom | `pins.hpp` Z. 61 `STROM_PROZENT` | 50 % | Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. |
+| Höchste Schrittrate | `pins.hpp` Z. 57 `SCHRITT_PERIODE_MIN_US` | 500 µs | Bei Schrittverlust grösser machen. |
 | Überlast | `main.cpp` Z. 99 `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). |
-| HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (Z. 101) und `MESSFREQUENZ_HZ` (`main.cpp` Z. 90) anpassen. |
-| LEDs, Schlüsselschalter, Not-Aus | `pins.hpp` «Bedienelemente» | LED grün GPIO 12, gelb 20, rot 21; Schlüssel GPIO 18; Not-Aus GPIO 19 | Pins sind frei gewählt: so verdrahten oder in `pins.hpp` anpassen. Schlüssel = Schliesser nach GND, Not-Aus = **Öffner** nach GND. Solange etwas noch nicht verdrahtet ist: `SCHLUESSEL_VORHANDEN` / `NOTAUS_VORHANDEN` auf `false`, sonst bleibt der Prüfstand gesperrt. Der Not-Aus muss die Motorspannung zusätzlich direkt trennen (zweiter Kontakt). |
+| HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (Z. 108) und `MESSFREQUENZ_HZ` (`main.cpp` Z. 90) anpassen. |
+| LEDs | `pins.hpp` «Bedienelemente» | rot GPIO 25, grün GPIO 8, gelb GPIO 7 (wie im Schema) | Jede LED braucht einen Vorwiderstand (ca. 330 Ω). Die blaue LED (GPIO 1) wird noch nicht benutzt; GPIO 1 ist vom Pi reserviert (ID_SC), besser einen anderen Pin nehmen. |
+| Schlüsselschalter, Not-Aus | `pins.hpp` `SCHLUESSEL_VORHANDEN`, `NOTAUS_VORHANDEN` | beide `false` | Laut Schema schalten sie die Speisung (24 V bzw. 230 V), der Pi ist dann aus. Nur wenn sie zusätzlich an GPIO 18 / 19 verdrahtet werden: auf `true`. |
+| Endschalter | `pins.hpp` `PIN_ENDSCHALTER_…` | oben GPIO 20 = «rechts», unten GPIO 21 = «links» | Stimmt die Zuordnung (Zug = rechts = nach oben)? Gibt das Modul betätigt LOW aus? Sonst hält der Motor am Endschalter nicht an. |
+| Treiber-SPI | Schema DRV8434S | SDI, SCLK, SCS, SDO, SLEEP im Schema nicht verbunden | Müssen an GPIO 6, 5, 26, 13 und 4: ohne SPI schaltet das Programm die Endstufe nicht ein. VSDO an 3.3 V (nicht 5 V). |
 | Marker-Vorlage | `webserver/kamera.py` Z. 20–21 | Marker 30 mm, Lücke 30 mm | Die gedruckten Marker am Prüfstand nachmessen. Stimmt das Verhältnis Marker/Lücke nicht, stimmt der Linienabstand in mm nicht. |
 
 ## Noch nicht umgesetzt (TODO im Code)
