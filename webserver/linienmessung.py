@@ -1,0 +1,89 @@
+"""Abstand der zwei Linien auf der Probe messen. Die eigentliche Erkennung steckt in LineDetection/
+(main.py, Einstellungen in config.py). Diese Datei passt sie nur an den Live-Betrieb an.
+
+Gemessen wird im entzerrten Bild aus kamera.py. Dort ist der Massstab fest, darum stimmt mm ohne
+eigene Kalibrierung.
+
+Ablauf pro Probe:
+  1. Suchen:     in jedem Bild wird im ganzen Bild nach einem Linienpaar gesucht ("suche" / "gefunden")
+  2. bestaetigen(): der Benutzer sagt, das gefundene Paar ist richtig ("Probe gut sichtbar")
+  3. Verfolgen:  ab jetzt wird nur noch dieses Paar von Bild zu Bild verfolgt ("verfolgt" / "verloren").
+                 Ein anderes Paar wird nie übernommen, damit der Weg nicht plötzlich springt.
+  4. neu():      Paar vergessen, für die nächste Probe
+"""
+import pathlib
+import sys
+
+import cv2
+
+import kamera
+
+VORSCHAU_BREITE = 360        # Breite des Vorschaubildes fürs Handy (Pixel), klein = wenig Daten
+VORSCHAU_QUALITAET = 70      # JPEG-Qualität der Vorschau (0-100)
+
+# LineDetection/ liegt neben webserver/. Ihre Dateien heissen main.py und config.py,
+# darum hier unter anderem Namen importieren, damit man sie nicht verwechselt.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "LineDetection"))
+import config as _config        # noqa: E402
+import main as _linien          # noqa: E402
+
+_config.PRINT_DETAILS = False                       # sonst Dutzende Zeilen pro Bild im Terminal
+_config.SHOW_INTERMEDIATE_IMAGES = False            # keine eigenen Fenster (die macht server.py)
+_config.MM_PER_PIXEL = 1 / kamera.PIXEL_PRO_MM      # Massstab des entzerrten Bildes
+
+
+class Linienmessung:
+    """Eine pro Handy-Verbindung, weil sie sich das Linienpaar von Bild zu Bild merkt."""
+
+    def __init__(self):
+        self.tracker = _linien.create_tracker()   # Zustand der Verfolgung (siehe LineDetection/main.py)
+        self.paar = None                          # zuletzt gefundenes Linienpaar, nur zum Einzeichnen
+        self.abstand_px = None
+
+    @property
+    def status(self):
+        """'suche', 'gefunden', 'verfolgt' oder 'verloren'"""
+        return self.tracker["status"]
+
+    @property
+    def bestaetigt(self):
+        """True, sobald der Benutzer ein Paar bestätigt hat (bis neu())."""
+        return self.tracker["confirmed"]
+
+    @property
+    def bereit(self):
+        """Darf der Test starten? Nur wenn das bestätigte Paar im letzten Bild wiedergefunden wurde."""
+        return self.bestaetigt and self.status == "verfolgt"
+
+    def messen(self, entzerrt):
+        """Abstand der Linien in mm, None = in diesem Bild kein Paar.
+
+        Braucht je nach Bild einige zehn Millisekunden, darum ruft server.py das in einem eigenen
+        Thread auf. Ein Fehler in einem einzelnen Bild darf die Live-Messung nicht beenden.
+        """
+        try:
+            self.paar, self.abstand_px = _linien.process_frame(entzerrt, self.tracker)
+        except Exception as fehler:
+            print("Fehler in der Linienerkennung:", fehler)
+            self.paar, self.abstand_px = None, None
+        return None if self.abstand_px is None else float(self.abstand_px) / kamera.PIXEL_PRO_MM
+
+    def bestaetigen(self):
+        """Gefundenes Paar bestätigen. False, wenn gerade keins gefunden ist."""
+        return _linien.confirm_tracker(self.tracker)
+
+    def neu(self):
+        """Paar vergessen und wieder im ganzen Bild suchen (neue Probe)."""
+        _linien.reset_tracker(self.tracker)
+
+    def zeichnen(self, entzerrt):
+        """Entzerrtes Bild mit eingezeichneten Linien und Abstand, für das Fenster am Pi."""
+        return _linien.draw_results(entzerrt, self.paar, self.abstand_px)
+
+    def vorschau(self, entzerrt):
+        """Kleines JPEG mit eingezeichneten Linien fürs Handy: damit der Benutzer sieht, welches
+        Paar er bestätigt."""
+        bild = self.zeichnen(entzerrt)
+        hoehe = round(bild.shape[0] * VORSCHAU_BREITE / bild.shape[1])
+        bild = cv2.resize(bild, (VORSCHAU_BREITE, hoehe), interpolation=cv2.INTER_AREA)
+        return cv2.imencode(".jpg", bild, [cv2.IMWRITE_JPEG_QUALITY, VORSCHAU_QUALITAET])[1].tobytes()

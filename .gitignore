@@ -1,0 +1,9 @@
+# Auf dem Pi erzeugt, nicht ins Repository
+venv/
+__pycache__/
+steuerung/build/
+werkzeuge/motor_tasten/build/
+daten/
+# Zertifikat und privater Schluessel (start.sh erzeugt sie), nie ins Repository
+key.pem
+cert.pem

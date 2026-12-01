@@ -1,0 +1,861 @@
+<!doctype html>
+<!--
+    Handy-Seite des Prüfstands (läuft in Safari auf dem iPhone, geliefert von webserver/server.py).
+
+    Zwei Leitungen zum Pi:
+    - /steuerung  Knöpfe -> Befehle an C++ (z. B. "start"); zurück kommen Zustand und Messwerte (JSON).
+                  Die Ansicht folgt immer dem Zustand, den C++ meldet.
+    - /ws         Kamerabild: regelmässig ein Ausschnitt als JPEG (davor dessen Lage als JSON).
+                  Python antwortet mit einem Rahmen um die 4 ArUco-Marker (= Ausschnitt fürs
+                  nächste Bild) und dem gemessenen Linienabstand.
+
+    Testen ohne Pi: index.html?demo  (simuliert einen Zugversuch)
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Prüfstand</title>
+<style>
+  :root {
+    --bg: #111418; --karte: #1b2027; --rand: #2a313b; --text: #e8ecf1; --grau: #8b95a3;
+    --akzent: #3b9eff; --gruen: #2fbf71; --rot: #e5484d; --gelb: #f5a524;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  body {
+    padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px)
+             calc(env(safe-area-inset-bottom) + 96px) calc(env(safe-area-inset-left) + 12px);
+    max-width: 600px; margin: 0 auto;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .chip { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--rand); color: var(--grau); }
+  .chip.ok { background: rgba(47,191,113,.18); color: var(--gruen); }
+  .chip.laeuft { background: rgba(59,158,255,.18); color: var(--akzent); }
+  .chip.fehler { background: rgba(229,72,77,.18); color: var(--rot); }
+
+  .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .karte h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--grau); margin: 0 0 10px; }
+
+  label { display: block; font-size: 13px; color: var(--grau); }
+  input, select {
+    width: 100%; margin-top: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--rand);
+    background: var(--bg); color: var(--text); font-size: 17px; /* >=16px: iOS zoomt sonst beim Antippen */
+  }
+  input:focus { outline: 2px solid var(--akzent); border-color: transparent; }
+  input.fehlt { outline: 2px solid var(--rot); border-color: transparent; }
+  .reihe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .hinweis { font-size: 13px; color: var(--grau); margin: 8px 0 0; }
+
+  .werte { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .wert { background: var(--bg); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+  .wert span { display: block; font-size: 12px; color: var(--grau); }
+  .wert b { font-size: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .wert.gross { grid-column: span 3; }
+  .wert.gross b { font-size: 34px; color: var(--akzent); }
+
+  canvas { width: 100%; height: 240px; display: block; touch-action: pan-y; }
+  #ergebnis { margin-top: 10px; font-weight: 600; }
+  #ergebnis:empty { display: none; }
+
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px; color: var(--text);
+    background: var(--rand); touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  button:active { filter: brightness(1.3); }
+  button:disabled { opacity: .35; }
+  [hidden] { display: none !important; }
+
+
+  /* Start/Stopp immer unten erreichbar (Daumen) */
+  .leiste {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px;
+    padding: 10px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 12px);
+    background: rgba(17,20,24,.92); backdrop-filter: blur(8px); border-top: 1px solid var(--rand);
+  }
+  .leiste button { padding: 18px; font-size: 19px; }
+  #pruefStart { background: var(--gruen); color: #04130b; }
+  #pruefStopp { background: var(--rot); }
+  #export, #csvHandy, #diagrammeHandy, #bestaetigen { background: var(--akzent); color: #04101f; }
+
+  /* Reiter: Farbe der Probe */
+  .reiter { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; padding: 4px;
+    background: var(--bg); border: 1px solid var(--rand); border-radius: 12px; }
+  .reiter button { background: none; color: var(--grau); padding: 10px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .reiter button.an { background: var(--rand); color: var(--text); }
+  .reiter i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--grau); }
+
+  /* Übersicht ?ansicht=alle */
+  .trenner { margin: 28px 0 10px; padding-top: 14px; border-top: 2px dashed var(--rand);
+    font-size: 15px; font-weight: 700; color: var(--akzent); }
+  body.alle .leiste { position: static; grid-auto-flow: row; grid-template-columns: 1fr 1fr;
+    margin: 0 -12px; background: none; }
+  body.alle { padding-bottom: 24px; }
+  .leiste:not(:has(button:not([hidden]))) { display: none; }
+
+  /* Schritt-Anzeige oben */
+  .schritte { display: flex; gap: 4px; margin-bottom: 12px; }
+  .schritte span { flex: 1; height: 4px; border-radius: 2px; background: var(--rand); }
+  .schritte span.an { background: var(--akzent); }
+
+
+  /* Kamerabild */
+  .bild { position: relative; overflow: hidden; border-radius: 10px; background: #000; }
+  .bild video { width: 100%; display: block; min-height: 180px; max-height: 50vh; object-fit: contain; }
+  .kameraZeile { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+  .kameraZeile:not(:has(.linienbild:not([hidden]))) { grid-template-columns: 1fr; }   /* noch keine Linien: Video ganz breit */
+  /* Vorschau vom Pi: entzerrtes Bild mit den gefundenen Linien */
+  .linienbild { text-align: center; }
+  .linienbild img { width: 100%; border-radius: 10px; display: block; margin: 4px auto 0; background: #000; }
+  #kameraKarte h2 { margin-bottom: 6px; }
+  .aufnahme { color: var(--rot); font-weight: 600; }
+  .knoepfe { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
+  #lichtKnopf.an { background: var(--gelb); color: #1f1400; }
+
+  /* Während des Tests (body.test) bleibt das Kamerabild klein neben «Stopp» sichtbar. Ganz ausblenden
+     darf man es nicht: einem unsichtbaren Video liefert der Browser keine neuen Bilder mehr, der Pi
+     bekäme immer dasselbe Bild und der Weg bliebe stehen. */
+  body.test #kameraKarte {
+    position: fixed; z-index: 11; width: 62px; height: 62px;   /* so hoch wie der Stopp-Knopf */
+    right: calc(env(safe-area-inset-right) + 12px); bottom: calc(env(safe-area-inset-bottom) + 10px);
+    margin: 0; padding: 0; border: 0; border-radius: 12px; overflow: hidden;
+  }
+  body.test #kameraKarte > :not(.kameraZeile),
+  body.test .kameraZeile > :not(.bild) { display: none; }   /* nur das Bild, ohne Texte und Knöpfe */
+  body.test .kameraZeile { display: block; width: 100%; height: 100%; }
+  body.test #kameraKarte .bild, body.test #kameraKarte video { max-height: none; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+  body.test .leiste { padding-right: calc(env(safe-area-inset-right) + 12px + 62px + 10px); }   /* Platz für das Bild */
+
+  /* Hinweis, solange keine Verbindung zum Pi besteht */
+  #getrennt { border-color: var(--rot); }
+  #getrennt p { margin: 0; }
+
+</style>
+</head>
+
+<body>
+<header>
+  <h1>Prüfstand</h1>
+  <span id="zustand" class="chip">getrennt</span>
+</header>
+<div class="schritte" id="schritte"><span></span><span></span><span></span><span></span></div>
+
+<section class="karte" id="getrennt" hidden>
+  <p><b>Keine Verbindung zum Prüfstand.</b></p>
+  <p class="hinweis">Hängt das Handy am Kabel und ist der persönliche Hotspot an? Die Seite verbindet sich von selbst wieder.</p>
+</section>
+
+<!-- ===== Ansicht 1: Eingabe der Testdaten ===== -->
+<section class="karte" data-ansicht="eingabe">
+  <h2>Test</h2>
+  <label>Name des Tests
+    <input id="testname" type="text" placeholder="z.B. PLA_Probe_01" autocomplete="off" autocapitalize="off">
+  </label>
+  <label style="margin-top:10px">Material
+    <input id="material" type="text" placeholder="z.B. PLA" autocomplete="off" autocapitalize="off">
+  </label>
+  <div class="reihe" style="margin-top:10px">
+    <label>Probenlänge (mm)<input id="laenge" type="number" inputmode="decimal" min="0" step="0.1"></label>
+    <label>Breite b (mm)<input id="breite" type="number" inputmode="decimal" min="0" step="0.1"></label>
+    <label>Dicke d (mm)<input id="dicke" type="number" inputmode="decimal" min="0" step="0.01"></label>
+  </div>
+  <label style="margin-top:10px">Max. Dehnung (%)<input id="maxDehnung" type="number" inputmode="decimal" min="0" step="1"></label>
+  <div class="reihe" style="margin-top:10px">
+    <label>Prüfgeschw. (mm/min)<input id="geschwindigkeit" type="number" inputmode="decimal" min="0" step="0.5" value="5"></label>
+    <label>E-Modul-Geschw. (mm/min)<input id="eGeschwindigkeit" type="number" inputmode="decimal" min="0" step="0.5" value="1"></label>
+    <label>Vorkraft (N)<input id="vorkraft" type="number" inputmode="decimal" min="0" step="0.5" value="1"></label>
+  </div>
+  <p class="hinweis">Bis 0.25 % Dehnung fährt der Motor mit der E-Modul-Geschwindigkeit (ISO 527: 1 mm/min, 0 = aus), danach mit der Prüfgeschwindigkeit.</p>
+  <label style="margin-top:10px">Farbe der Probe</label>
+  <div class="reiter" id="farbeWahl">
+    <button type="button" data-farbe="schwarz"><i style="background:#000"></i>Schwarz</button>
+    <button type="button" data-farbe="weiss"><i style="background:#fff"></i>Weiss</button>
+  </div>
+  <input type="hidden" id="farbe" value="schwarz">
+  <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung.
+    Die Dehnung bezieht sich auf den Abstand der zwei Linien bei Vorkraft (Messlänge L0, misst die Kamera).</p>
+  <p class="hinweis" style="margin-top:14px">Ist die Probe fest eingespannt?</p>
+  <button id="kameraAnsicht" style="width:100%; margin-top:8px">Kamera-Ansicht</button>
+  <p class="hinweis" id="meldung" style="color:var(--rot)"></p>
+</section>
+
+<!-- ===== Ansicht 2: Kamera (während des Tests klein neben «Stopp», siehe body.test im CSS) ===== -->
+<section class="karte" id="kameraKarte" data-ansicht="kamera messung">
+  <h2>Kamera</h2>
+  <!-- Live-Bild und gefundene Linien nebeneinander: alles ohne Scrollen sichtbar, das Handy bleibt ruhig -->
+  <div class="kameraZeile">
+    <div class="bild" id="bild">
+      <!-- ohne autoplay: kameraAn() startet das Video selbst mit play() -->
+      <video id="vorschau" playsinline muted></video>
+    </div>
+    <div class="linienbild" id="linienbild" hidden>
+      <span class="hinweis">Gefundene Linien – richtig?</span>
+      <img id="linienVorschau" alt="Entzerrtes Bild mit den gefundenen Linien">
+    </div>
+  </div>
+  <p class="hinweis" id="info">Warte auf Marker...</p>
+  <p class="hinweis" id="kameraInfo">Handy so hinstellen, dass die Probe im Bild ist.</p>
+  <p class="hinweis" id="bildInfo">Ist die Probe gut zu sehen? Dann unten bestätigen.</p>
+  <div class="knoepfe">
+    <button id="kameraKnopf">Kamera an</button>
+    <button id="lichtKnopf" hidden>Licht</button>
+  </div>
+</section>
+
+<!-- ===== Ansicht 3: Test läuft ===== -->
+<section class="karte" data-ansicht="messung">
+  <h2 id="laufName">Messung (aktuell)</h2>
+  <p class="hinweis aufnahme" id="aufnahmeInfo"></p>
+  <div class="werte">
+    <div class="wert gross"><span>Dehnung (%)</span><b id="dehnung">–</b></div>
+    <div class="wert"><span>Kraft (N)</span><b id="kraft">–</b></div>
+    <div class="wert"><span>Spannung (MPa)</span><b id="spannung">–</b></div>
+    <div class="wert"><span>Weg (mm)</span><b id="weg">–</b></div>
+  </div>
+</section>
+
+<!-- ===== Ansicht 4: Ende ===== -->
+<section class="karte" data-ansicht="ende">
+  <h2 id="endeTitel">Ergebnis</h2>
+  <div class="werte">
+    <div class="wert gross"><span>Zugfestigkeit Rm (MPa)</span><b id="maxSpannung">–</b></div>
+    <div class="wert"><span>Max. Kraft (N)</span><b id="maxKraft">–</b></div>
+    <div class="wert"><span>Dehnung bei Fmax (%)</span><b id="dehnungFmax">–</b></div>
+    <div class="wert"><span>Bruchdehnung (%)</span><b id="bruchDehnung">–</b></div>
+    <div class="wert"><span>E-Modul (MPa)</span><b id="eModul">–</b></div>
+    <div class="wert"><span>Rp0.2 (MPa)</span><b id="rp02">–</b></div>
+    <div class="wert"><span>Messpunkte</span><b id="anzahl">–</b></div>
+  </div>
+  <div id="ergebnis"></div>
+</section>
+
+<!-- Diagramm: während und nach dem Test, zeichnet aus dem Array messwerte -->
+<section class="karte" data-ansicht="messung ende">
+  <h2>Spannung über Dehnung</h2>
+  <canvas id="diagramm"></canvas>
+</section>
+
+<nav class="leiste">
+  <button id="zurueckEingabe" data-ansicht="kamera">◀ Eingabe</button>
+  <button id="bestaetigen" data-ansicht="kamera">Probe gut sichtbar</button>
+  <button id="pruefStart" data-ansicht="kamera">Test starten</button>
+  <button id="pruefStopp" data-ansicht="messung">Stopp</button>
+  <button id="csvHandy" data-ansicht="ende">CSV + Diagramme (ZIP)</button>
+  <button id="diagrammeHandy" data-ansicht="ende">Diagramme ansehen</button>
+  <button id="quittieren" data-ansicht="ende">Neuer Test</button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const PARAM = new URLSearchParams(location.search);
+const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
+const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
+                                           // index.html?ansicht=alle  -> alle Ansichten untereinander
+
+// =====================================================================
+// Messwerte: aktueller Wert, Maximalwerte und alle Punkte des Tests
+// =====================================================================
+let aktuell = { zeit: 0, kraft: 0, weg: 0, dehnung: 0, spannung: 0 };  // letzter Messwert
+let max = { kraft: 0, dehnung: 0, spannung: 0 };                       // Maximalwerte des Tests
+let messwerte = [];   // alle Messpunkte des Tests: [{zeit s, kraft N, weg mm, dehnung %, spannung MPa}, ...]
+let testStart = 0;    // Zeitpunkt des Starts (ms)
+let kennwerte = null; // Kennwerte von C++ am Ende des Tests ({rm_mpa, e_modul_mpa, ...}), null = noch keine
+let csvName = '';     // Name, unter dem C++ die CSV gespeichert hat (kann name_2 sein, wenn es den Namen schon gab)
+
+// --- Probe aus den Eingabefeldern ---
+function probe() {
+  const L = parseFloat($('laenge').value) || 0;
+  const b = parseFloat($('breite').value) || 0;
+  const d = parseFloat($('dicke').value) || 0;
+  const maxProzent = parseFloat($('maxDehnung').value) || 0;
+  return { L, b, d, A: b * d, maxProzent, maxWegMm: L * maxProzent / 100 };
+}
+function testName() { return $('testname').value.trim(); }
+function material() { return $('material').value.trim(); }
+function farbe() { return $('farbe').value; }   // 'schwarz' oder 'weiss'
+
+// Gewählte Farbe in der Auswahl hervorheben
+function zeigeFarbe() {
+  $('farbeWahl').querySelectorAll('button').forEach(b => b.classList.toggle('an', b.dataset.farbe === farbe()));
+}
+
+// Querschnitt und Abbruch-Weg unter den Eingabefeldern neu anzeigen (bei jeder Eingabe)
+function zeigeProbe() {
+  const p = probe();
+  $('flaeche').textContent = p.A.toFixed(2);
+  $('maxDehnungAnzeige').textContent = p.maxProzent.toFixed(1);
+}
+
+// Neuer Test beginnt (C++ meldet PRUEFUNG): alte Werte, Diagramm und Hinweise löschen
+function neueMessung() {
+  aktuell = { zeit: 0, kraft: 0, weg: 0, dehnung: 0, spannung: 0 };
+  max = { kraft: 0, dehnung: 0, spannung: 0 };
+  messwerte = [];
+  kennwerte = null;
+  testStart = Date.now();
+  $('ergebnis').textContent = '';
+  $('aufnahmeInfo').textContent = '';
+  zeichne();
+}
+
+// Ein neuer Messwert von der Steuerung (Kraft in N, Weg in mm, Dehnung in %).
+// Die Dehnung kommt von C++ (Weg / gemessene Messlänge L0), die Spannung rechnet die Seite gleich wie C++ (Kraft / A).
+// Ohne Dehnung von C++ (Demo) wird sie aus der Probenlänge gerechnet.
+// messpunkt = true: der Wert ist ein Messpunkt des Tests (steht auch in der CSV).
+function messwert(kraftN, wegMm, messpunkt, dehnungProzent) {
+  const p = probe();
+  aktuell = {
+    zeit: (Date.now() - testStart) / 1000,
+    kraft: kraftN,
+    weg: wegMm,
+    dehnung: typeof dehnungProzent === 'number' ? dehnungProzent : (p.L > 0 ? wegMm / p.L * 100 : 0),
+    spannung: p.A > 0 ? kraftN / p.A : 0,
+  };
+  $('dehnung').textContent = aktuell.dehnung.toFixed(2);
+  $('kraft').textContent = aktuell.kraft.toFixed(1);
+  $('spannung').textContent = aktuell.spannung.toFixed(2);
+  $('weg').textContent = aktuell.weg.toFixed(2);
+
+  // Maximalwerte und Diagramm nur aus den Messpunkten des Tests. C++ schickt auch davor und danach
+  // Werte (5x pro Sekunde); die gehören nicht zum Test, sonst stimmt das Ergebnis nicht mit der CSV.
+  if (!messpunkt) return;
+  max.kraft = Math.max(max.kraft, aktuell.kraft);
+  max.dehnung = Math.max(max.dehnung, aktuell.dehnung);
+  max.spannung = Math.max(max.spannung, aktuell.spannung);
+  messwerte.push(aktuell);
+  zeichne();
+}
+
+// =====================================================================
+// Diagramm: liest die Punkte aus dem Array messwerte
+// =====================================================================
+function zeichne() {
+  const c = $('diagramm'), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;   // Diagramm ist gerade ausgeblendet
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  g.clearRect(0, 0, w, h);
+
+  const xWerte = messwerte.map(m => m.dehnung);
+  const yWerte = messwerte.map(m => m.spannung);
+
+  const links = 44, unten = 26, oben = 8, rechts = 16;
+  const bw = w - links - rechts, bh = h - oben - unten;
+  const xMax = Math.max(probe().maxProzent || 10, ...xWerte) || 10;
+  const yMax = Math.max(1, ...yWerte) * 1.1;
+  const x = v => links + v / xMax * bw;
+  const y = v => oben + bh - v / yMax * bh;
+
+  g.font = '11px system-ui'; g.fillStyle = '#8b95a3'; g.strokeStyle = '#2a313b'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const yv = yMax * i / 4, xv = xMax * i / 4;
+    g.beginPath(); g.moveTo(links, y(yv)); g.lineTo(w - rechts, y(yv)); g.stroke();
+    g.textAlign = 'right'; g.fillText(yv.toFixed(yMax < 10 ? 1 : 0), links - 6, y(yv) + 4);
+    g.textAlign = 'center'; g.fillText(+xv.toFixed(2) + '%', x(xv), h - 8);   // + davor: 0.50 -> 0.5, 2.00 -> 2
+  }
+  g.save(); g.translate(10, oben + bh / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center';
+  g.fillText('MPa', 0, 0); g.restore();
+
+  if (xWerte.length > 1) {
+    g.strokeStyle = '#3b9eff'; g.lineWidth = 2; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < xWerte.length; i++) {
+      if (i === 0) g.moveTo(x(xWerte[i]), y(yWerte[i]));
+      else g.lineTo(x(xWerte[i]), y(yWerte[i]));
+    }
+    g.stroke();
+  }
+}
+window.addEventListener('resize', zeichne);
+
+// =====================================================================
+// Ansichten: eingabe -> kamera -> messung -> ende
+// =====================================================================
+const ANSICHTEN = ['eingabe', 'kamera', 'messung', 'ende'];
+let zustand = 'getrennt';   // letzter Zustand, den C++ gemeldet hat
+let zustandVorTrennung = '';   // Zustand vor dem letzten Verbindungsabbruch
+let ansicht = '';           // was gerade angezeigt wird: 'eingabe', 'kamera', 'messung' oder 'ende'
+
+// Die Ansicht folgt nur dem Zustand der C++-Zustandsmaschine (die Seite wechselt nie von selbst):
+//   BEREIT, EINSPANNEN              -> eingabe
+//   KAMERA                          -> kamera
+//   NULLEN, PRUEFUNG                -> messung
+//   AUSWERTEN, ENDE, FEHLER         -> ende
+function ansichtFuer(z) {
+  if (NUR_ANSICHT) return NUR_ANSICHT;
+  // Verbindung zur Steuerung kurz weg: in der Ansicht bleiben. Sonst wäre das Video ausgeblendet, es gingen keine
+  // Bilder mehr an den Pi und der Test liefe ohne Wegmessung weiter (oder bräche ab).
+  if (z === 'getrennt' && ansicht) return ansicht;
+  if (z === 'KAMERA') return 'kamera';
+  if (z === 'NULLEN' || z === 'PRUEFUNG') return 'messung';
+  if (z === 'AUSWERTEN' || z === 'ENDE' || z === 'FEHLER') return 'ende';
+  return 'eingabe';   // getrennt, BEREIT, EINSPANNEN
+}
+
+// Passende Karten und Knöpfe einblenden (alles mit data-ansicht), Rest ausblenden
+function zeigeAnsicht() {
+  const neu = ansichtFuer(zustand);
+  if (neu === 'ende') {
+    $('endeTitel').textContent = zustand === 'FEHLER' ? 'Fehler' : 'Ergebnis' + (testName() ? ' – ' + testName() : '');
+    zeigeKennwerte();
+  }
+  if (neu === 'messung') $('laufName').textContent = testName() || 'Messung (aktuell)';
+  document.querySelectorAll('[data-ansicht]').forEach(el =>
+    el.hidden = neu !== 'alle' && !el.dataset.ansicht.split(' ').includes(neu));
+  document.body.classList.toggle('test', neu === 'messung');   // Kamerabild klein neben «Stopp» (siehe CSS)
+  // Start erst, wenn bestaetigt ist, dass die Probe gut zu sehen ist
+  if (neu === 'kamera') { $('bestaetigen').hidden = bildOk; $('pruefStart').hidden = !bildOk; }
+  if (neu === ansicht) return;
+  const alt = ansicht;
+  ansicht = neu;
+  if (ansicht === 'kamera' && alt !== 'kamera') {   // neu in der Kamera-Ansicht: wieder bestaetigen
+    bildOk = false;
+    linienBefehl('neu');   // neue Probe: Linienpaar neu suchen
+    linienStatus = 'suche';
+    $('linienbild').hidden = true;   // altes Vorschaubild gehört zur letzten Probe
+    zeigeBestaetigenKnopf();
+    $('bildInfo').textContent = 'Warten, bis die Linien gefunden sind, dann im Bild prüfen und unten bestätigen.';
+    $('bestaetigen').hidden = false; $('pruefStart').hidden = true;
+    if (!kamera) kameraAn();
+    else lichtSchalten(licht);   // Kamera läuft noch vom letzten Test: Licht wie gewünscht
+  }
+  const nr = ANSICHTEN.indexOf(ansicht);
+  [...$('schritte').children].forEach((el, i) => el.classList.toggle('an', i <= nr));
+  window.scrollTo(0, 0);
+  zeichne();   // Canvas hat erst nach dem Einblenden eine Grösse
+}
+
+// Ergebnis-Ansicht füllen: Kennwerte von C++ (wie in der CSV), solange keine da sind die eigenen Maxima
+function zeigeKennwerte() {
+  const k = kennwerte, zahl = (v, n) => v > 0 ? v.toFixed(n) : '–';   // 0 = nicht bestimmbar
+  $('maxSpannung').textContent = (k ? k.rm_mpa : max.spannung).toFixed(2);
+  $('maxKraft').textContent = (k ? k.fmax_n : max.kraft).toFixed(1);
+  $('dehnungFmax').textContent = k ? k.dehnung_fmax_prozent.toFixed(2) : '–';
+  $('bruchDehnung').textContent = k ? (k.bruch ? k.bruchdehnung_prozent.toFixed(2) : 'kein Bruch') : '–';
+  $('eModul').textContent = k ? zahl(k.e_modul_mpa, 0) : '–';
+  $('rp02').textContent = k ? zahl(k.rp02_mpa, 2) : '–';
+  $('anzahl').textContent = k ? k.punkte : messwerte.length;
+}
+
+// Eine Nachricht von C++ verarbeiten, z. B. {zustand: 'PRUEFUNG', kraft: 12.3, weg: 0.45}:
+// Zustand merken, Messwert übernehmen, Ansicht und Knöpfe anpassen
+function zeigeStatus(s) {
+  const wechsel = s.zustand && s.zustand !== zustand;   // diese Nachricht schaltet den Zustand um
+  if (wechsel) {
+    const alt = zustand;
+    // Nach einem kurzen Verbindungsabbruch zählt der Zustand davor: läuft derselbe Test noch, bleiben die Punkte
+    // im Diagramm (sonst würde es beim Wiederverbinden gelöscht)
+    const vorher = alt === 'getrennt' ? zustandVorTrennung : alt;
+    if (s.zustand === 'getrennt') zustandVorTrennung = alt;
+    if (s.zustand === 'PRUEFUNG' && vorher !== 'PRUEFUNG') neueMessung();
+    zustand = s.zustand;
+    if (vorher === 'PRUEFUNG' && zustand !== 'PRUEFUNG' && zustand !== 'getrennt') {
+      lichtSchalten(false);   // Test fertig: Licht aus (beim nächsten Test wieder an)
+      if (zustand === 'ENDE') $('ergebnis').textContent ||=
+        `Max. Dehnung ${max.dehnung.toFixed(2)} % · Max. Spannung ${max.spannung.toFixed(2)} MPa`;
+    }
+    if (alt === 'getrennt') log('Verbunden mit der Steuerung');
+  }
+  // Messpunkt des Tests = Messwert im Zustand PRUEFUNG. Die Nachricht, die erst nach PRUEFUNG
+  // umschaltet, ist noch keiner (C++ schreibt sie auch nicht in die CSV), ebenso wenig die Werte
+  // im Vorlauf (bis die Vorkraft erreicht ist).
+  if (typeof s.kraft === 'number' && typeof s.weg === 'number')
+    messwert(s.kraft, s.weg, zustand === 'PRUEFUNG' && !wechsel && !s.vorlauf, s.dehnung);
+  if (zustand === 'PRUEFUNG') $('laufName').textContent = (testName() || 'Messung') + (s.vorlauf ? ' – Vorlauf bis Vorkraft' : '');
+
+  const chip = $('zustand');
+  chip.textContent = zustand;
+  chip.className = 'chip ' + ({ BEREIT: 'ok', KAMERA: 'ok', ENDE: 'ok', PRUEFUNG: 'laeuft', EINSPANNEN: 'laeuft',
+                                 NULLEN: 'laeuft', AUSWERTEN: 'laeuft', FEHLER: 'fehler' }[zustand] || '');
+
+  zeigeAnsicht();
+  // Knöpfe nur freigeben, wenn C++ den Befehl im aktuellen Zustand auch annimmt
+  $('getrennt').hidden = zustand !== 'getrennt' || DEMO || !!NUR_ANSICHT;
+  $('kameraAnsicht').disabled = zustand !== 'BEREIT' && zustand !== 'EINSPANNEN';
+  $('pruefStart').disabled = zustand !== 'KAMERA';
+  $('pruefStopp').disabled = zustand === 'getrennt';
+  $('quittieren').disabled = zustand !== 'ENDE' && zustand !== 'FEHLER';
+  $('csvHandy').disabled = zustand !== 'ENDE';
+  $('diagrammeHandy').disabled = zustand !== 'ENDE';
+}
+
+// =====================================================================
+// Verbindung zur Steuerung (C++-Hauptprogramm, WebSocket /steuerung)
+// =====================================================================
+let ws = null;
+// Verbinden und bei jedem Abbruch nach 2 s neu versuchen (z. B. Pi neu gestartet, Kabel kurz weg)
+function verbindeSteuerung() {
+  if (DEMO) { zeigeStatus({ zustand: 'BEREIT' }); return; }
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/steuerung');
+  ws.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { log(e.data); return; }
+    if (d.ereignis) log(d.ereignis);
+    if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
+    if (d.csv) csvName = d.csv;
+    if (d.kennwerte) { kennwerte = d.kennwerte; if (ansicht === 'ende') zeigeKennwerte(); }
+    // Hinweis der Steuerung (z. B. warum ein Befehl abgelehnt wurde): dort anzeigen, wo man gerade ist.
+    // Ein leerer Hinweis loescht ihn wieder (z. B. Kamera liefert wieder Werte).
+    if ('hinweis' in d) {
+      const ziel = { kamera: 'bildInfo', messung: 'aufnahmeInfo' }[ansicht] || 'meldung';
+      if (d.hinweis || ziel === 'aufnahmeInfo') $(ziel).textContent = d.hinweis;
+    }
+    zeigeStatus(d);
+  };
+  ws.onclose = () => {
+    zeigeStatus({ zustand: 'getrennt' });
+    setTimeout(verbindeSteuerung, 2000);
+  };
+}
+
+// Einen Befehl an C++ schicken (Textzeile wie im Terminal, z. B. 'start')
+function befehl(text) {
+  log('→ ' + text);
+  if (DEMO) return demoBefehl(text);
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(text);
+  else log('nicht verbunden');
+}
+
+function log(text) {   // nur in der Browser-Konsole
+  console.log(new Date().toLocaleTimeString('de-CH') + '  ' + text);
+}
+
+// =====================================================================
+// Kamera: startet beim Tippen (sonst sperrt das iPhone sie) und liefert das Bild für bildSenden()
+// =====================================================================
+// Full HD statt 4K: Bei 4K musste Safari für jedes Bild bis zu 2 MB JPEG erzeugen (nur 3-4 Bilder/s) und
+// der Tab stürzte ab. Die Marker füllen trotzdem ca. 10 Pixel pro mm, so fein wie das entzerrte Bild.
+const VIDEO_WIDTH = 1920;    // Wunsch-Auflösung der Kamera
+const VIDEO_HEIGHT = 1080;   // "ideal": Safari nimmt das Nächstbeste
+const video = $('vorschau');
+
+let kamera = null;           // MediaStream der Kamera
+let wakeLock = null;         // verhindert, dass der Bildschirm ausgeht
+
+let kameraStartet = false;   // getUserMedia läuft gerade
+async function kameraAn() {
+  if (kamera || kameraStartet) return;
+  kameraStartet = true;
+  try {
+    kamera = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: 'environment', width: { ideal: VIDEO_WIDTH }, height: { ideal: VIDEO_HEIGHT } } });
+  } catch (e) {
+    kameraStartet = false;
+    log('Kamera nicht erlaubt: ' + e.message);
+    $('kameraInfo').textContent = 'Kamera nicht verfügbar.';
+    return;
+  }
+  kameraStartet = false;
+  const track = kamera.getVideoTracks()[0];
+  const st = track.getSettings();
+  track.onended = () => { log('Kamera wurde beendet'); kameraAus(); };
+  video.srcObject = kamera;   // Video bekommt das Bild
+  // Ausdrücklich starten (statt autoplay im HTML): ein mit autoplay gestartetes Video hält der Browser
+  // von selbst an, sobald es nicht mehr zu sehen ist. Dann käme beim Pi nur noch das letzte Bild an.
+  video.play().catch(e => log('Video startet nicht: ' + e.message));
+  $('kameraInfo').textContent = `Kamera an: ${st.width}×${st.height}, ${Math.round(st.frameRate || 30)} Bilder/s`;
+  $('kameraKnopf').textContent = 'Kamera aus';
+  $('lichtKnopf').hidden = !lichtMoeglich();
+  if (lichtMoeglich()) setzeLicht(licht);
+  else $('kameraInfo').textContent += ' · Licht: von diesem Browser nicht unterstützt';
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+}
+
+// Licht (Taschenlampe) des Handys: geht mit der Kamera an, Knopf schaltet um,
+// nach dem Test geht es aus. licht = Wunsch des Benutzers für die Kamera-Ansicht.
+let licht = true;
+function lichtMoeglich() {
+  const track = kamera?.getVideoTracks()[0];
+  return !!track?.getCapabilities?.().torch;
+}
+async function lichtSchalten(an) {   // schaltet nur das Licht, ändert den Wunsch nicht
+  const track = kamera?.getVideoTracks()[0];
+  if (!track || !lichtMoeglich()) return;
+  try { await track.applyConstraints({ advanced: [{ torch: an }] }); }
+  catch (e) { log('Licht: ' + e.message); }
+  $('lichtKnopf').textContent = an ? 'Licht aus' : 'Licht an';
+  $('lichtKnopf').classList.toggle('an', an);
+}
+function setzeLicht(an) { licht = an; lichtSchalten(an); }   // Knopf: Wunsch merken und schalten
+
+function kameraAus() {
+  kamera?.getTracks().forEach(t => t.stop());
+  kamera = null;
+  video.srcObject = null;
+  $('kameraInfo').textContent = 'Kamera aus.';
+  $('kameraKnopf').textContent = 'Kamera an';
+  $('lichtKnopf').hidden = true;   // Licht geht mit der Kamera aus
+  wakeLock?.release(); wakeLock = null;
+}
+
+// =====================================================================
+// Kamerabild an Python (WebSocket /ws)
+// Es wird nur der Ausschnitt um die Marker geschickt (Rahmen von Python), das spart Zeit.
+// Kommt zu lange kein Rahmen, wieder das ganze Bild, damit Python die Marker überall findet.
+// =====================================================================
+const BILDER_PRO_S = 15;      // so oft wird ein Bild geschickt
+const JPEG_QUALITAET = 0.9;   // 0.0 (klein) bis 1.0 (beste)
+const RAHMEN_GUELTIG_MS = 1000;  // so lange ohne neuen Rahmen -> wieder das ganze Bild schicken
+const LINIEN_TEXT = { suche: 'suche Markierungen…', gefunden: 'gefunden, bitte bestätigen',
+                      verfolgt: 'verfolgt', verloren: 'Markierungen verloren' };
+
+let kameraWs = null;
+let rahmen = null;            // letzter Rahmen von Python {x, y, b, h} in Video-Koordinaten, null = keiner
+let rahmenZeit = 0;           // wann er kam (ms)
+let bildUnterwegs = false;    // true, solange ein Bild noch zu JPEG umgewandelt wird
+const leinwand = document.createElement('canvas');   // unsichtbar, darauf wird der Ausschnitt gemalt
+
+// Verbinden; jede Antwort von Python bringt den neuen Rahmen und den gemessenen Linienabstand
+function verbindeKamera() {
+  kameraWs = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  kameraWs.onmessage = e => {
+    // Binär = Vorschaubild mit den gefundenen Linien
+    if (e.data instanceof Blob) return zeigeLinienbild(e.data);
+
+    const d = JSON.parse(e.data);
+    // Antwort auf "Probe gut sichtbar": hat Python das Linienpaar übernommen?
+    if ('bestaetigung' in d) return linienBestaetigt(d.bestaetigung);
+    // Der Pi bekommt immer genau dasselbe Bild: das Video steht (z. B. Kamera von einer anderen App belegt)
+    if (d.steht) {
+      $('info').textContent = 'Kamerabild steht still – Kamera aus- und wieder einschalten.';
+      rahmenZeit = Date.now();   // beim Ausschnitt bleiben, damit der Pi das Stehen weiter erkennt
+      return;
+    }
+
+    // Antwort auf ein Bild: Rahmen, Status der Linienerkennung, Abstand
+    linienStatus = d.linien;
+    let text = 'Marker gefunden · Linien: ' + (LINIEN_TEXT[d.linien] || d.linien);
+    if (d.abstand_mm != null) text += ` · Abstand ${d.abstand_mm.toFixed(2)} mm`;
+    $('info').textContent = text;
+    rahmen = { x: d.x, y: d.y, b: d.b, h: d.h };   // ab dem nächsten Bild benutzen
+    rahmenZeit = Date.now();
+    zeigeBestaetigenKnopf();
+  };
+  kameraWs.onclose = () => setTimeout(verbindeKamera, 2000);   // z. B. Server neu gestartet
+}
+
+// Wird BILDER_PRO_S mal pro Sekunde aufgerufen. Ist das letzte Bild noch nicht weg, wird dieses
+// ausgelassen: so staut sich nichts, wenn Netz oder Pi langsamer sind.
+function bildSenden() {
+  // Nur in den Ansichten, in denen das Video zu sehen ist (ausgeblendet liefert es keine neuen Bilder)
+  if (ansicht !== 'kamera' && ansicht !== 'messung') return;
+  // Nur wenn: Video läuft, Leitung offen, letztes Bild schon weg
+  if (!video.videoWidth || bildUnterwegs || kameraWs?.readyState !== WebSocket.OPEN || kameraWs.bufferedAmount) return;
+  // Hat der Browser das Video angehalten? Wieder starten und jetzt kein Bild schicken: es wäre das alte,
+  // der Pi würde immer denselben Abstand messen und der Weg bliebe unbemerkt stehen.
+  if (video.paused) { video.play().catch(() => {}); return; }
+
+  if (rahmen && Date.now() - rahmenZeit > RAHMEN_GUELTIG_MS) rahmen = null;
+  // Ausschnitt: Rahmen von Python (höchstens so gross wie das Video) oder das ganze Bild
+  const b = rahmen ? Math.min(rahmen.b, video.videoWidth) : video.videoWidth;
+  const h = rahmen ? Math.min(rahmen.h, video.videoHeight) : video.videoHeight;
+  const x = rahmen ? Math.max(0, Math.min(rahmen.x, video.videoWidth - b)) : 0;   // nicht über den Rand
+  const y = rahmen ? Math.max(0, Math.min(rahmen.y, video.videoHeight - h)) : 0;
+
+  // Nur neu anlegen, wenn sich die Grösse ändert (jedes Mal neu kostet Safari viel Speicher)
+  if (leinwand.width !== b) leinwand.width = b;
+  if (leinwand.height !== h) leinwand.height = h;
+  leinwand.getContext('2d').drawImage(video, x, y, b, h, 0, 0, b, h);
+
+  bildUnterwegs = true;
+  leinwand.toBlob(bild => {
+    bildUnterwegs = false;
+    if (!bild || kameraWs.readyState !== WebSocket.OPEN) return;
+    // Lage und Bild direkt nacheinander, damit sie sicher zusammengehören
+    kameraWs.send(JSON.stringify({ cropX: x, cropY: y }));
+    kameraWs.send(bild);
+  }, 'image/jpeg', JPEG_QUALITAET);
+}
+
+let linienStatus = 'suche';   // letzter Status der Linienerkennung: suche, gefunden, verfolgt, verloren
+let linienbildUrl = null;     // Adresse des angezeigten Vorschaubildes (alte wird freigegeben)
+
+// Vorschaubild vom Pi anzeigen: entzerrte Probe mit den gefundenen Linien
+function zeigeLinienbild(bild) {
+  if (linienbildUrl) URL.revokeObjectURL(linienbildUrl);   // sonst bleibt jedes alte Bild im Speicher
+  linienbildUrl = URL.createObjectURL(bild);
+  $('linienVorschau').src = linienbildUrl;
+  $('linienbild').hidden = false;
+}
+
+// "Probe gut sichtbar" erst freigeben, wenn ein Linienpaar gefunden ist (im Demo-Modus immer)
+function zeigeBestaetigenKnopf() {
+  $('bestaetigen').disabled = !DEMO && linienStatus !== 'gefunden';
+}
+
+// Befehl an die Linienerkennung: 'bestaetigen' (Paar verfolgen) oder 'neu' (neue Probe)
+function linienBefehl(befehl) {
+  if (kameraWs?.readyState === WebSocket.OPEN) kameraWs.send(JSON.stringify({ linien: befehl }));
+}
+
+let bildOk = false;   // bestaetigt, dass die Probe gut zu sehen ist
+
+// =====================================================================
+// Knöpfe
+// =====================================================================
+$('kameraAnsicht').onclick = () => {
+  const p = probe();
+  // Alle Felder muessen ausgefuellt sein (Zahlen > 0), sonst nicht in die Kamera-Ansicht
+  const felder = { testname: 'Name des Tests', material: 'Material', laenge: 'Länge L', breite: 'Breite b',
+                   dicke: 'Dicke d', maxDehnung: 'Max. Dehnung' };
+  const leer = Object.keys(felder).filter(id =>
+    id === 'testname' ? !testName() : id === 'material' ? !material() : !(parseFloat($(id).value) > 0));
+  Object.keys(felder).forEach(id => $(id).classList.toggle('fehlt', leer.includes(id)));
+  if (leer.length) {
+    $(leer[0]).focus();
+    $('meldung').textContent = 'Bitte ausfüllen: ' + leer.map(id => felder[id]).join(', ');
+    return;
+  }
+  $('meldung').textContent = '';
+  befehl('set name ' + testName().replace(/\s+/g, '_'));
+  befehl(`set probe ${p.L} ${p.b} ${p.d}`);
+  befehl('set material ' + material().replace(/\s+/g, '_'));
+  befehl('set maxdehnung ' + p.maxProzent);
+  befehl('set farbe ' + farbe());
+  befehl('set geschwindigkeit ' + (parseFloat($('geschwindigkeit').value) || 5));
+  befehl('set vorkraft ' + (parseFloat($('vorkraft').value) || 0));
+  befehl('set egeschwindigkeit ' + (parseFloat($('eGeschwindigkeit').value) || 0));
+  if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
+  if (zustand === 'BEREIT') befehl('weiter');   // C++: BEREIT -> EINSPANNEN
+  befehl('eingespannt');     // C++: EINSPANNEN -> KAMERA, dann wechselt die Ansicht
+};
+$('zurueckEingabe').onclick = () => befehl('zurueck');   // C++: KAMERA -> EINSPANNEN (Eingabe-Ansicht)
+$('kameraKnopf').onclick = () => kamera ? kameraAus() : kameraAn();
+$('lichtKnopf').onclick = () => setzeLicht(!licht);
+
+// "Probe gut sichtbar": zuerst fragt die Seite Python, ob ein Linienpaar da ist und übernommen
+// wurde. Erst wenn die Antwort ja ist (linienBestaetigt), gilt die Probe als bestätigt.
+$('bestaetigen').onclick = () => {
+  if (DEMO) return linienBestaetigt(true);   // ohne Pi gibt es keine Linienerkennung
+  $('bestaetigen').disabled = true;          // nicht zweimal drücken, solange die Antwort fehlt
+  $('bildInfo').textContent = 'Bestätige…';
+  linienBefehl('bestaetigen');
+};
+
+// Antwort von Python auf "Probe gut sichtbar"
+function linienBestaetigt(ok) {
+  if (!ok) {
+    $('bildInfo').textContent = 'Kein Linienpaar gefunden – Probe, Licht und Kamera prüfen.';
+    zeigeBestaetigenKnopf();
+    return;
+  }
+  bildOk = true;
+  befehl('bestaetigen');         // C++: Probe ist gut sichtbar
+  $('bildInfo').textContent = 'Bestätigt: diese Linien werden jetzt verfolgt.';
+  log('Linienpaar bestätigt');
+  zeigeAnsicht();
+}
+
+$('pruefStart').onclick = () => {
+  if (!bildOk) return;   // erst nach "Probe gut sichtbar"
+  befehl('start');   // C++: KAMERA -> NULLEN (Kraft und Weg auf 0) -> PRUEFUNG
+};
+$('pruefStopp').onclick = () => befehl('stopp');
+// Name, den C++ beim Start gemeldet hat (sonst wie bei "set name")
+$('csvHandy').onclick = () => {
+  location.href = '/zip?name=' + encodeURIComponent(csvName || testName().replace(/\s+/g, '_'));   // CSV + PDF
+};
+// PDF in neuem Tab, damit die Seite mit dem Ergebnis offen bleibt
+$('diagrammeHandy').onclick = () => {
+  window.open('/diagramme?name=' + encodeURIComponent(csvName || testName().replace(/\s+/g, '_')), '_blank');
+};
+$('quittieren').onclick = () => befehl('quittieren');   // C++: ENDE -> BEREIT
+
+['laenge', 'breite', 'dicke', 'maxDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
+  $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
+  zeigeProbe();
+}));
+$('farbeWahl').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('farbe').value = b.dataset.farbe;
+  zeigeFarbe();
+  zeigeProbe();
+});
+
+// =====================================================================
+// Demo ohne Pi: simuliert eine Zugprüfung
+// =====================================================================
+let demoTimer = null;
+function demoBefehl(text) {
+  if (text === 'weiter' && zustand === 'BEREIT') {
+    zeigeStatus({ zustand: 'EINSPANNEN' });
+  } else if (text === 'eingespannt' && zustand === 'EINSPANNEN') {
+    zeigeStatus({ zustand: 'KAMERA' });
+  } else if (text === 'zurueck' && zustand === 'KAMERA') {
+    zeigeStatus({ zustand: 'EINSPANNEN' });
+  } else if (text === 'start' && zustand === 'KAMERA') {
+    zeigeStatus({ zustand: 'PRUEFUNG', kraft: 0, weg: 0 });
+    let weg = 0;
+    const p = probe();
+    demoTimer = setInterval(() => {
+      weg += p.L * 0.002;
+      const e = weg / p.L;
+      const kraft = p.A * 60 * (1 - Math.exp(-e * 25)) * (e > 0.3 ? Math.max(0, 1 - (e - 0.3) * 8) : 1);
+      zeigeStatus({ zustand: 'PRUEFUNG', kraft, weg });
+      if (weg >= p.maxWegMm || (e > 0.3 && kraft < max.kraft * 0.5)) demoBefehl('stopp');
+    }, 50);
+  } else if (text === 'stopp') {
+    clearInterval(demoTimer);
+    zeigeStatus({ zustand: 'ENDE' });
+  } else if (text === 'quittieren') {
+    zeigeStatus({ zustand: 'BEREIT' });
+  }
+}
+
+// =====================================================================
+// Start der Seite
+// =====================================================================
+zeigeProbe();
+zeigeFarbe();
+zeigeStatus({ zustand: 'getrennt' });
+if (NUR_ANSICHT === 'alle') zeigeAlle();
+if (!NUR_ANSICHT) verbindeSteuerung();
+if (!NUR_ANSICHT && !DEMO) {
+  verbindeKamera();
+  setInterval(bildSenden, 1000 / BILDER_PRO_S);
+}
+
+// Übersicht: alle Ansichten untereinander, mit Beispielwerten
+function zeigeAlle() {
+  document.body.classList.add('alle');
+  const namen = { eingabe: '1 · Eingabe (BEREIT)', kamera: '2 · Kamera (KAMERA)',
+                  messung: '3 · Test läuft (PRUEFUNG)', ende: '4 · Ende (ENDE)' };
+  const gesehen = new Set();
+  document.querySelectorAll('section[data-ansicht]').forEach(el => {
+    const a = el.dataset.ansicht.split(' ')[0];
+    if (gesehen.has(a)) return;
+    gesehen.add(a);
+    const t = document.createElement('div');
+    t.className = 'trenner'; t.textContent = 'Ansicht ' + namen[a];
+    el.before(t);
+  });
+  const t = document.createElement('div');
+  t.className = 'trenner'; t.textContent = 'Alle Knöpfe der unteren Leiste';
+  document.querySelector('.leiste').before(t);
+
+  // Beispiel-Messung wie im Demo-Modus
+  zustand = 'PRUEFUNG'; neueMessung();
+  const p = probe();
+  for (let weg = 0; weg <= p.maxWegMm * 0.5; weg += p.L * 0.002) {
+    const e = weg / p.L;
+    messwert(p.A * 60 * (1 - Math.exp(-e * 25)) * (e > 0.3 ? Math.max(0, 1 - (e - 0.3) * 8) : 1), weg, true);
+  }
+  zustand = 'getrennt';
+  $('laufName').textContent = testName() || 'Messung (aktuell)';
+  $('endeTitel').textContent = 'Ergebnis' + (testName() ? ' – ' + testName() : '');
+  zeigeKennwerte();
+  $('ergebnis').textContent = `Max. Dehnung ${max.dehnung.toFixed(2)} % · Max. Spannung ${max.spannung.toFixed(2)} MPa`;
+  zeichne();
+}
+</script>
+
+</body>
+
+</html>

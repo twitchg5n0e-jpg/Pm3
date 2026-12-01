@@ -1,0 +1,28 @@
+#pragma once
+
+// Schrittmotor mit Treiber DRV8434S. Dreht mit konstanter Geschwindigkeit, bis stop().
+//
+//   motor::start('r', 2500);   // rechts drehen, 2500 us pro Schritt (laeuft im Hintergrund weiter)
+//   motor::start('l', 2500);   // links drehen
+//   motor::stop();       // anhalten
+//
+// Der Motor haelt von selbst an, wenn der Endschalter in Drehrichtung gedrueckt ist
+// (rechts drehen -> Endschalter rechts, links drehen -> Endschalter links) oder der Treiber
+// FAULT meldet. In die andere Richtung kann er dann wieder wegfahren.
+//
+// Weg pro Schritt, kuerzeste Schrittperiode, Motorstrom und Pins stehen in hardware/pins.hpp.
+
+namespace motor {
+
+// Motor starten: 'r' = rechts, 'l' = links, periodeUs = Mikrosekunden pro Schritt
+// (mindestens pins::SCHRITT_PERIODE_MIN_US). Kehrt sofort zurueck.
+// Laeuft der Motor schon, wird er zuerst gestoppt. Beim ersten Aufruf wird der Treiber eingeschaltet.
+void start(char richtung, double periodeUs);
+
+// Motor anhalten. Wartet, bis er wirklich steht.
+void stop();
+
+bool laeuft();  // true = Motor dreht gerade
+bool fehler();  // true = DRV8434S meldet FAULT (Uebertemperatur, Ueberstrom ...)
+
+}  // namespace motor
