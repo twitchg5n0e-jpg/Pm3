@@ -17,6 +17,7 @@
 //   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist
 //   Schluesselschalter  aus -> kein Start; waehrend des Tests ausgeschaltet -> Test bricht ab
 //   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus
+//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt (nur wenn kein Test laeuft und kein Fehler ansteht)
 //
 // Ablauf und Kennwerte wie bei Kunststoffen ueblich (angelehnt an ISO 527-1):
 //   - Kraft wird bei NULLEN auf 0 gesetzt, die Dehnung erst beim Erreichen der Vorkraft
@@ -93,6 +94,7 @@ constexpr double MESSFREQUENZ_MAX_HZ = 50;        // hoechstens so oft
 constexpr double GESCHWINDIGKEIT_MM_MIN = 5;      // Zuggeschwindigkeit, wenn nichts eingegeben wird
 // Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
+constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
@@ -844,6 +846,22 @@ static void fehlerAusloesen(const std::string& ursache) {
     wechsle(Zustand::FEHLER);
 }
 
+// Taster Up / Down: Klemme von Hand fahren, solange der Taster gedrueckt ist. Nicht waehrend eines Tests und
+// nicht im Fehler. Am Endschalter haelt der Motor von selbst an (motor.cpp), bei Ueberlast greift fehlerPruefen().
+static void handfahrtBedienen() {
+    static char faehrt = 0;  // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
+    const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::EINSPANNEN || zustand == Zustand::KAMERA ||
+                         zustand == Zustand::ENDE;
+    const char wunsch = erlaubt ? bedienung::handfahrt() : 0;
+    if (wunsch == faehrt) return;
+    if (faehrt) motor::stop();
+    if (wunsch) {
+        motor::start(wunsch, Pruefparameter::schrittPeriodeUs(einstellung::HANDFAHRT_MM_MIN));
+        std::printf("   Handfahrt %s\n", wunsch == 'r' ? "Up" : "Down");
+    }
+    faehrt = wunsch;
+}
+
 // LEDs passend zum Zustand schalten
 static void ledsSetzen() {
     const bool rot = zustand == Zustand::FEHLER || bedienung::notAus();
@@ -877,6 +895,7 @@ int main() {
             werteAktualisieren(waage);
             datenstreamSenden();
             ledsSetzen();
+            handfahrtBedienen();
 
             // --- 2. Befehl holen. Erstes Wort = Befehl, der Rest = Werte (z. B. "set probe 50 10 2") ---
             std::istringstream in(befehlHolen());

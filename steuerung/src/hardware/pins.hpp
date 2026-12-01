@@ -9,6 +9,8 @@
 //   GPIO  6 -> Pin 31   DRV8434S SDI  (SPI, Pi -> Treiber)
 //   GPIO  7 -> Pin 26   LED gelb
 //   GPIO  8 -> Pin 24   LED gruen
+//   GPIO  9 -> Pin 21   Taster Up   (Klemme von Hand nach oben)
+//   GPIO 11 -> Pin 23   Taster Down (Klemme von Hand nach unten)
 //   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
 //   GPIO 17 -> Pin 11   DRV8434S STEP
 //   GPIO 20 -> Pin 38   Endschalter oben  (im Code "rechts")
@@ -22,7 +24,7 @@
 //
 // Im Schema vorgesehen, vom Programm noch nicht benutzt:
 //   GPIO  1 -> Pin 28   LED blau (Achtung: ID_SC, vom Pi fuer HAT-EEPROMs reserviert -> besser anderen Pin)
-//   GPIO  9 -> Pin 21   Taster Up,  GPIO 10 -> Pin 19 Taster Start,  GPIO 11 -> Pin 23 Taster Down
+//   GPIO 10 -> Pin 19   Taster Start
 //
 // Schluesselschalter und Not-Aus haengen laut Schema in der Speisung (24 V bzw. 230 V), nicht an einem GPIO.
 
@@ -89,6 +91,11 @@ constexpr bool SCHLUESSEL_VORHANDEN = false;  // true = zusaetzlich an diesem GP
 // Laut Schema trennt der Not-Aus die 230 V vor dem Netzteil (und damit auch den Pi): kein GPIO, darum false.
 constexpr unsigned PIN_NOTAUS = 19;
 constexpr bool NOTAUS_VORHANDEN = false;     // true = zusaetzlich an diesem GPIO verdrahtet
+
+// Taster Up / Down: Klemme von Hand fahren, solange der Taster gedrueckt ist (nicht waehrend eines Tests).
+// Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrueckt = HIGH. Nicht verdrahtet = nie gedrueckt.
+constexpr unsigned PIN_TASTER_UP   = 9;   // faehrt wie "rechts" (Richtung Endschalter oben)
+constexpr unsigned PIN_TASTER_DOWN = 11;  // faehrt wie "links"  (Richtung Endschalter unten)
 
 // So lange muss ein Eingang den neuen Pegel haben, bis er gilt (ms). Gegen Prellen und Stoerungen.
 constexpr unsigned ENTPRELL_MS = 10;

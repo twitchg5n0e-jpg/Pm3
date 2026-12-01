@@ -12,16 +12,17 @@ using Uhr = std::chrono::steady_clock;
 // Ein Eingang, entprellt: Der Wert wechselt erst, wenn der Pin ENTPRELL_MS lang durchgehend den neuen Pegel
 // hat. Sonst wuerde ein prellender Kontakt oder eine Stoerung vom Motor einen Test abbrechen.
 struct Eingang {
-    explicit Eingang(unsigned p) : pin(p) {}
+    Eingang(unsigned p, gpio::Pull z) : pin(p), pull(z) {}
 
     unsigned pin;
+    gpio::Pull pull;            // interner Widerstand: legt den Pegel fest, wenn der Kontakt offen ist
     bool wert = false;          // entprellter Pegel (true = HIGH)
     Uhr::time_point andersSeit; // seit wann der Pin einen anderen Pegel hat als `wert`
     bool anders = false;
 
     void einrichten() {
-        gpio::eingang(pin, gpio::Pull::Hoch);
-        gpio::warteUs(10);  // Pull-up kurz wirken lassen
+        gpio::eingang(pin, pull);
+        gpio::warteUs(10);  // Widerstand kurz wirken lassen
         wert = gpio::lesen(pin);
     }
 
@@ -40,8 +41,10 @@ struct Eingang {
     }
 };
 
-Eingang notAusEingang{pins::PIN_NOTAUS};
-Eingang schluesselEingang{pins::PIN_SCHLUESSEL};
+Eingang notAusEingang{pins::PIN_NOTAUS, gpio::Pull::Hoch};
+Eingang schluesselEingang{pins::PIN_SCHLUESSEL, gpio::Pull::Hoch};
+Eingang tasterUp{pins::PIN_TASTER_UP, gpio::Pull::Runter};
+Eingang tasterDown{pins::PIN_TASTER_DOWN, gpio::Pull::Runter};
 
 }  // namespace
 
@@ -53,6 +56,8 @@ void einrichten() {
     gpio::ausgang(pins::PIN_LED_ROT, false);
     notAusEingang.einrichten();
     schluesselEingang.einrichten();
+    tasterUp.einrichten();
+    tasterDown.einrichten();
 }
 
 // Oeffner nach GND: normal geschlossen = LOW. Gedrueckt oder Kabel ab = HIGH (Pull-up) = Not-Aus.
@@ -65,6 +70,13 @@ bool notAus() {
 bool freigabe() {
     if (!pins::SCHLUESSEL_VORHANDEN) return true;
     return !schluesselEingang.lesen();
+}
+
+// Taster nach 3.3 V: gedrueckt = HIGH. Beide gleichzeitig = nicht fahren.
+char handfahrt() {
+    const bool up = tasterUp.lesen(), down = tasterDown.lesen();
+    if (up == down) return 0;
+    return up ? 'r' : 'l';
 }
 
 void leds(bool gruen, bool gelb, bool rot) {

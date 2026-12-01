@@ -19,8 +19,8 @@ Ansicht von oben auf die Stiftleiste, Pin 1 ist bei der SD-Karte.
 | ✅ DRV8434S FAULT | 22 | **15** | **16** | 23 | ✅ HX711 DAT |
 | 3.3 V: HX711 VDD und VCC | 3V3 | **17** | **18** | 24 | ✅ HX711 CLK |
 | ⏳ Taster Start | 10 | **19** | **20** | GND | HX711 GND |
-| ⏳ Taster Up | 9 | **21** | **22** | 25 | ✅ LED rot |
-| ⏳ Taster Down | 11 | **23** | **24** | 8 | ✅ LED grün |
+| ✅ Taster Up | 9 | **21** | **22** | 25 | ✅ LED rot |
+| ✅ Taster Down | 11 | **23** | **24** | 8 | ✅ LED grün |
 | GND | GND | **25** | **26** | 7 | ✅ LED gelb |
 | – (reserviert, ID_SD) | 0 | **27** | **28** | 1 | ⏳ LED blau (reserviert, ID_SC: besser anderen Pin) |
 | ✅ DRV8434S SCLK | 5 | **29** | **30** | GND | GND |
@@ -79,15 +79,15 @@ GPIO → Vorwiderstand ca. 330 Ω → LED → GND. HIGH = leuchtet.
 | gelb | 7 | 26 | Test läuft |
 | blau | 1 | 28 | im Schema, vom Programm noch nicht benutzt |
 
-### Taster (im Schema, vom Programm noch nicht benutzt)
+### Taster
 
-Taster zwischen 3.3 V und GPIO, braucht einen Pull-down.
+Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrückt = HIGH.
 
-| Taster | GPIO | Pin |
-| --- | ---: | ---: |
-| Start | 10 | 19 |
-| Up | 9 | 21 |
-| Down | 11 | 23 |
+| Taster | GPIO | Pin | Funktion |
+| --- | ---: | ---: | --- |
+| Up | 9 | 21 | Klemme fährt nach oben, solange gedrückt (nicht während eines Tests) |
+| Down | 11 | 23 | Klemme fährt nach unten, solange gedrückt (nicht während eines Tests) |
+| Start | 10 | 19 | im Schema, vom Programm noch nicht benutzt |
 
 ### Schlüsselschalter und Not-Aus
 
