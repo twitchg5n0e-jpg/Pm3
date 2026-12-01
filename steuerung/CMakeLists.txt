@@ -12,6 +12,7 @@ find_package(Threads REQUIRED)
 add_executable(pruefstand
   src/main.cpp
   src/hardware/gpio/gpio.cpp
+  src/hardware/bedienung/bedienung.cpp
   src/hardware/motor/motor.cpp
   src/hardware/sensoren/endschalter.cpp
   src/hardware/sensoren/waegezelle.cpp

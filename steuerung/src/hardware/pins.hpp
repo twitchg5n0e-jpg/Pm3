@@ -7,9 +7,14 @@
 //   GPIO  4 -> Pin  7   DRV8434S SLP
 //   GPIO  5 -> Pin 29   DRV8434S SCLK (SPI)
 //   GPIO  6 -> Pin 31   DRV8434S SDI  (SPI, Pi -> Treiber)
+//   GPIO 12 -> Pin 32   LED gruen
 //   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
 //   GPIO 16 -> Pin 36   Endschalter links
 //   GPIO 17 -> Pin 11   DRV8434S STEP
+//   GPIO 18 -> Pin 12   Schluesselschalter
+//   GPIO 19 -> Pin 35   Not-Aus
+//   GPIO 20 -> Pin 38   LED gelb
+//   GPIO 21 -> Pin 40   LED rot
 //   GPIO 22 -> Pin 15   DRV8434S FAULT
 //   GPIO 23 -> Pin 16   HX711 DOUT
 //   GPIO 24 -> Pin 18   HX711 PD_SCK
@@ -57,6 +62,29 @@ constexpr double STROM_PROZENT = 50.0;
 
 constexpr unsigned PIN_ENDSCHALTER_RECHTS = 25;  // wird erreicht, wenn der Motor rechts dreht
 constexpr unsigned PIN_ENDSCHALTER_LINKS  = 16;  // wird erreicht, wenn der Motor links dreht
+
+// ---------------------------------------------------------------------------------------------
+// Bedienelemente: 3 LEDs, Schluesselschalter, Not-Aus
+// ---------------------------------------------------------------------------------------------
+
+// LEDs: GPIO -> Vorwiderstand (z. B. 330 Ohm) -> LED -> GND. HIGH = leuchtet.
+// Ein GPIO liefert hoechstens ca. 16 mA bei 3.3 V. Meldeleuchten mit 12/24 V brauchen einen Transistor!
+constexpr unsigned PIN_LED_GRUEN = 12;  // bereit (Schluessel ein, kein Test, kein Fehler)
+constexpr unsigned PIN_LED_GELB  = 20;  // Test laeuft
+constexpr unsigned PIN_LED_ROT   = 21;  // Fehler oder Not-Aus
+
+// Schluesselschalter: Schliesser zwischen GPIO und GND, interner Pull-up. "ein" = LOW.
+// Ohne Freigabe startet kein Test; wird er waehrend des Tests ausgeschaltet, bricht der Test ab.
+constexpr unsigned PIN_SCHLUESSEL = 18;
+constexpr bool SCHLUESSEL_VORHANDEN = true;  // false = noch nicht verdrahtet: immer freigegeben
+
+// Not-Aus: OEFFNER zwischen GPIO und GND, interner Pull-up. Normal = LOW, gedrueckt oder Kabel ab = HIGH.
+// !!! Der Not-Aus muss mit einem zweiten Kontakt die Motorspannung direkt trennen. Dieser Pin meldet es nur. !!!
+constexpr unsigned PIN_NOTAUS = 19;
+constexpr bool NOTAUS_VORHANDEN = true;      // false = noch nicht verdrahtet: nie Not-Aus
+
+// So lange muss ein Eingang den neuen Pegel haben, bis er gilt (ms). Gegen Prellen und Stoerungen.
+constexpr unsigned ENTPRELL_MS = 10;
 
 // ---------------------------------------------------------------------------------------------
 // Waegezelle / Dehnmessstreifen mit HX711

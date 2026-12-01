@@ -11,7 +11,12 @@
 //     │                                                                      v
 //     └──────────quittieren────────── ENDE <────────────────────────── AUSWERTEN
 //
-//   Bei einem Fehler (Ueberlast, nothalt, Motorfehler, Waegezelle weg) -> FEHLER -> quittieren -> BEREIT
+//   Bei einem Fehler (Ueberlast, Not-Aus, nothalt, Motorfehler, Waegezelle weg) -> FEHLER -> quittieren -> BEREIT
+//
+// Bedienelemente am Pruefstand (hardware/bedienung):
+//   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist
+//   Schluesselschalter  aus -> kein Start; waehrend des Tests ausgeschaltet -> Test bricht ab
+//   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus
 //
 // Ablauf und Kennwerte wie bei Kunststoffen ueblich (angelehnt an ISO 527-1):
 //   - Kraft wird bei NULLEN auf 0 gesetzt, die Dehnung erst beim Erreichen der Vorkraft
@@ -70,6 +75,7 @@
 #include <thread>
 #include <vector>
 
+#include "hardware/bedienung/bedienung.hpp"
 #include "hardware/motor/motor.hpp"
 #include "hardware/pins.hpp"
 #include "hardware/sensoren/waegezelle.hpp"
@@ -448,6 +454,7 @@ static bool klemmenPositionieren() {
 
 // KAMERA: Darf der Test starten? (bestaetigt, Marker im Bild und frischer Linienabstand)
 static bool startPruefen() {
+    if (!bedienung::freigabe()) return hinweisMelden("Schluesselschalter ist aus"), false;
     if (!eingabe.bestaetigt) return hinweisMelden("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
     if (einstellung::MARKER_NOETIG && !eingabe.marker) return hinweisMelden("Die 4 Marker sind nicht im Bild"), false;
     // Auch der letzte Abstand muss frisch sein: Kommt von der Kamera nichts mehr (Video auf dem Handy
@@ -817,6 +824,7 @@ static void datenExportieren() {
 
 // Gibt es einen Fehler? Gibt die Ursache zurueck, "" = alles gut.
 static std::string fehlerPruefen() {
+    if (bedienung::notAus()) return "Not-Aus gedrueckt";
     if (std::fabs(werte.kraftRoh) > einstellung::UEBERLAST_N) return "Kraft zu gross (Ueberlast)";
     if (Uhr::now() - werte.kraftZeit > std::chrono::milliseconds(einstellung::WAEGEZELLE_AUSFALL_MS))
         return "Waegezelle antwortet nicht";
@@ -836,6 +844,13 @@ static void fehlerAusloesen(const std::string& ursache) {
     wechsle(Zustand::FEHLER);
 }
 
+// LEDs passend zum Zustand schalten
+static void ledsSetzen() {
+    const bool rot = zustand == Zustand::FEHLER || bedienung::notAus();
+    const bool gelb = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
+    bedienung::leds(!rot && !gelb && bedienung::freigabe(), gelb, rot);
+}
+
 // =============================================================================
 // Hauptprogramm
 // =============================================================================
@@ -852,6 +867,7 @@ int main() {
         Waegezelle waage;
         if (!waage.tarieren()) std::puts("WARNUNG: HX711 antwortet nicht – Verkabelung pruefen.");
         werte.kraftZeit = Uhr::now();
+        bedienung::einrichten();
         if (!befehlsserver::starten(einstellung::BEFEHL_PORT))
             std::printf("WARNUNG: Port %u belegt – keine Befehle vom Handy, nur Terminal.\n", einstellung::BEFEHL_PORT);
         std::printf("Bereit. Zustand %s – Befehle eintippen + Enter, Ctrl+C = Ende\n", zustandName(zustand));
@@ -860,6 +876,7 @@ int main() {
             // --- 1. Kraft und Ausdehnung neu lesen (in jedem Zustand) ---
             werteAktualisieren(waage);
             datenstreamSenden();
+            ledsSetzen();
 
             // --- 2. Befehl holen. Erstes Wort = Befehl, der Rest = Werte (z. B. "set probe 50 10 2") ---
             std::istringstream in(befehlHolen());
@@ -918,6 +935,7 @@ int main() {
                 case Zustand::PRUEFUNG:  // Motor zieht, regelmaessig messen
                     kameraUeberwachen();
                     if (befehl == "stopp") testStoppen("Abgebrochen");
+                    else if (!bedienung::freigabe()) testStoppen("Abgebrochen: Schluesselschalter aus");
                     else if (!motor::laeuft()) {  // Motor hat selbst angehalten: Treiberfehler oder Endschalter
                         if (motor::fehler()) fehlerAusloesen("Motortreiber meldet FAULT");
                         else testStoppen("Endschalter erreicht");
@@ -956,7 +974,9 @@ int main() {
 
                 case Zustand::ENDE:    // Ergebnis wird angezeigt
                 case Zustand::FEHLER:  // Motor steht, Fehler wird angezeigt
-                    if (befehl == "quittieren") {
+                    if (befehl == "quittieren" && bedienung::notAus()) {
+                        hinweisMelden("Not-Aus ist noch gedrueckt");
+                    } else if (befehl == "quittieren") {
                         eingabe = Eingabe{};  // fuer den naechsten Test alles neu eingeben
                         // Auch die Einstellungen: was das Handy nicht schickt (Messfrequenz, max. Kraft, max. Weg),
                         // bliebe sonst still von einem frueheren Test (oder aus dem Terminal) stehen
@@ -979,6 +999,7 @@ int main() {
             wechsle(Zustand::ENDE);
             ergebnisMelden();
         }
+        bedienung::leds(false, false, false);
     } catch (const std::exception& e) {
         // z. B. /dev/gpiomem fehlt
         std::fprintf(stderr, "Fehler: %s\n", e.what());
