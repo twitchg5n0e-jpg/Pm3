@@ -412,8 +412,8 @@ function zeigeAnsicht() {
   document.querySelectorAll('[data-ansicht]').forEach(el =>
     el.hidden = neu !== 'alle' && !el.dataset.ansicht.split(' ').includes(neu));
   document.body.classList.toggle('test', neu === 'messung');   // Kamerabild klein neben «Stopp» (siehe CSS)
-  // Start erst, wenn bestaetigt ist, dass die Probe gut zu sehen ist
-  if (neu === 'kamera') { $('bestaetigen').hidden = bildOk; $('pruefStart').hidden = !bildOk; }
+  // Gestartet wird mit dem Taster «Start» am Prüfstand. Den Knopf hier gibt es nur im Demo-Modus (ohne Pi).
+  if (neu === 'kamera') { $('bestaetigen').hidden = bildOk; $('pruefStart').hidden = !bildOk || !DEMO; }
   if (neu === ansicht) return;
   const alt = ansicht;
   ansicht = neu;
@@ -749,14 +749,15 @@ function linienBestaetigt(ok) {
   }
   bildOk = true;
   befehl('bestaetigen');         // C++: Probe ist gut sichtbar
-  $('bildInfo').textContent = 'Bestätigt: diese Linien werden jetzt verfolgt.';
+  $('bildInfo').textContent = 'Bestätigt: diese Linien werden jetzt verfolgt.' +
+    (DEMO ? '' : ' Zum Starten den Taster «Start» am Prüfstand drücken.');
   log('Linienpaar bestätigt');
   zeigeAnsicht();
 }
 
 $('pruefStart').onclick = () => {
   if (!bildOk) return;   // erst nach "Probe gut sichtbar"
-  befehl('start');   // C++: KAMERA -> NULLEN (Kraft und Weg auf 0) -> PRUEFUNG
+  befehl('start');   // nur Demo. Am Prüfstand kommt «start» vom Taster: KAMERA -> NULLEN -> PRUEFUNG
 };
 $('pruefStopp').onclick = () => befehl('stopp');
 // Name, den C++ beim Start gemeldet hat (sonst wie bei "set name")

@@ -1,6 +1,6 @@
 #pragma once
 
-// Bedienelemente am Pruefstand: 3 LEDs, Taster Up/Down, Schluesselschalter und Not-Aus-Taster.
+// Bedienelemente am Pruefstand: 3 LEDs, Taster Start/Up/Down, Schluesselschalter und Not-Aus-Taster.
 // Pins und Verdrahtung stehen in hardware/pins.hpp.
 //
 //   bedienung::einrichten();
@@ -25,6 +25,10 @@ bool freigabe();
 // Taster Up / Down: 'r' = Up gedrueckt, 'l' = Down gedrueckt, 0 = keiner (oder beide gleichzeitig).
 // Die Buchstaben sind die Richtungen fuer motor::start().
 char handfahrt();
+
+// Taster Start: true genau einmal pro Druck (beim Druecken, nicht solange er gehalten wird).
+// In jedem Durchlauf der Hauptschleife aufrufen.
+bool startGedrueckt();
 
 // LEDs schalten (true = leuchtet)
 void leds(bool gruen, bool gelb, bool rot);

@@ -29,7 +29,7 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | `steuerung/` | **C++-Hauptprogramm**: Zustandsmaschine, Motor, Endschalter, Wägezelle, CSV in `daten/messungen/` |
 | `steuerung/src/hardware/pins.hpp` | alle Pins und Hardware-Werte an einem Ort |
 | `PINMAP.md` | Belegung der Stiftleiste des Pi als Tabelle |
-| `steuerung/src/hardware/bedienung/` | 3 LEDs (grün = bereit, gelb = Test läuft, rot = Fehler/Not-Aus), Taster Up/Down (Klemme von Hand fahren), Schlüsselschalter (ohne Freigabe kein Start), Not-Aus (→ FEHLER) |
+| `steuerung/src/hardware/bedienung/` | 3 LEDs (grün = bereit, gelb = Test läuft, rot = Fehler/Not-Aus), Taster Start (Test starten), Taster Up/Down (Klemme von Hand fahren), Schlüsselschalter (ohne Freigabe kein Start), Not-Aus (→ FEHLER) |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |
 | `webserver/kamera.py` | 4 ArUco-Marker finden, Bild entzerren (fester Massstab 10 px/mm) |
 | `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`) |
@@ -66,7 +66,7 @@ Handy (web/index.html)
 | Daten eingeben, «Kamera-Ansicht» | `set …`, `weiter`, `eingespannt` | BEREIT → EINSPANNEN → KAMERA |
 | Warten, bis das Linienpaar gefunden ist, im Vorschaubild prüfen | – | KAMERA |
 | «Probe gut sichtbar» (erst aktiv, wenn ein Paar gefunden ist) | Python übernimmt das Paar, dann `bestaetigen` | KAMERA |
-| «Test starten» | `start` (nur mit allen 4 Markern und verfolgtem Linienpaar) | NULLEN → PRUEFUNG |
+| Taster «Start» am Prüfstand (nicht auf dem Handy) | `start` (nur mit allen 4 Markern und verfolgtem Linienpaar) | NULLEN → PRUEFUNG |
 | (Vorlauf: Motor fährt, bis die Vorkraft erreicht ist; dann Dehnung = 0 und Messlänge L0 = Linienabstand) | – | PRUEFUNG |
 | «Stopp» oder Bruch / Grenze / Endschalter / Kamera > 3 s weg | `stopp` | AUSWERTEN → ENDE |
 | «Neuer Test» | `quittieren` | BEREIT |

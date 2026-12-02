@@ -10,6 +10,7 @@
 //   GPIO  7 -> Pin 26   LED gelb
 //   GPIO  8 -> Pin 24   LED gruen
 //   GPIO  9 -> Pin 21   Taster Up   (Klemme von Hand nach oben)
+//   GPIO 10 -> Pin 19   Taster Start (Test starten)
 //   GPIO 11 -> Pin 23   Taster Down (Klemme von Hand nach unten)
 //   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
 //   GPIO 17 -> Pin 11   DRV8434S STEP
@@ -24,7 +25,6 @@
 //
 // Im Schema vorgesehen, vom Programm noch nicht benutzt:
 //   GPIO  1 -> Pin 28   LED blau (Achtung: ID_SC, vom Pi fuer HAT-EEPROMs reserviert -> besser anderen Pin)
-//   GPIO 10 -> Pin 19   Taster Start
 //
 // Schluesselschalter und Not-Aus haengen laut Schema in der Speisung (24 V bzw. 230 V), nicht an einem GPIO.
 
@@ -96,6 +96,9 @@ constexpr bool NOTAUS_VORHANDEN = false;     // true = zusaetzlich an diesem GPI
 // Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrueckt = HIGH. Nicht verdrahtet = nie gedrueckt.
 constexpr unsigned PIN_TASTER_UP   = 9;   // faehrt wie "rechts" (Richtung Endschalter oben)
 constexpr unsigned PIN_TASTER_DOWN = 11;  // faehrt wie "links"  (Richtung Endschalter unten)
+
+// Taster Start: startet den Test (wie der Befehl "start"). Verdrahtet wie Up / Down: 3.3 V -> Taster -> GPIO.
+constexpr unsigned PIN_TASTER_START = 10;
 
 // So lange muss ein Eingang den neuen Pegel haben, bis er gilt (ms). Gegen Prellen und Stoerungen.
 constexpr unsigned ENTPRELL_MS = 10;

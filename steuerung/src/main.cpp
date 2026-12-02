@@ -17,6 +17,7 @@
 //   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist
 //   Schluesselschalter  aus -> kein Start; waehrend des Tests ausgeschaltet -> Test bricht ab
 //   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus
+//   Taster Start        startet den Test (wie der Befehl "start"). Auf dem Handy gibt es dafuer keinen Knopf.
 //   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt (nur wenn kein Test laeuft und kein Fehler ansteht)
 //
 // Ablauf und Kennwerte wie bei Kunststoffen ueblich (angelehnt an ISO 527-1):
@@ -917,6 +918,16 @@ int main() {
             std::istringstream in(befehlHolen());
             std::string befehl;
             in >> befehl;
+
+            // Taster Start am Pruefstand = Befehl "start". Kommt im selben Durchlauf ein anderer Befehl
+            // (z. B. "optik" von der Kamera), wartet der Druck bis zum naechsten Durchlauf.
+            static bool startWartet = false;
+            if (bedienung::startGedrueckt()) startWartet = true;
+            if (startWartet && befehl.empty()) {
+                startWartet = false;
+                std::puts("   Taster Start");
+                befehl = "start";
+            }
 
             // --- 3. Befehle, die in jedem Zustand gehen ---
             if (befehl == "set") {

@@ -18,7 +18,7 @@ Ansicht von oben auf die Stiftleiste, Pin 1 ist bei der SD-Karte.
 | ✅ DRV8434S DIR | 27 | **13** | **14** | GND | GND |
 | ✅ DRV8434S FAULT | 22 | **15** | **16** | 23 | ✅ HX711 DAT |
 | 3.3 V: HX711 VDD und VCC | 3V3 | **17** | **18** | 24 | ✅ HX711 CLK |
-| ⏳ Taster Start | 10 | **19** | **20** | GND | HX711 GND |
+| ✅ Taster Start | 10 | **19** | **20** | GND | HX711 GND |
 | ✅ Taster Up | 9 | **21** | **22** | 25 | ✅ LED rot |
 | ✅ Taster Down | 11 | **23** | **24** | 8 | ✅ LED grün |
 | GND | GND | **25** | **26** | 7 | ✅ LED gelb |
@@ -87,7 +87,7 @@ Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrückt = HIGH.
 | --- | ---: | ---: | --- |
 | Up | 9 | 21 | Klemme fährt nach oben, solange gedrückt (nicht während eines Tests, hält bei 5 N an) |
 | Down | 11 | 23 | Klemme fährt nach unten, solange gedrückt (nicht während eines Tests, hält bei 5 N an) |
-| Start | 10 | 19 | im Schema, vom Programm noch nicht benutzt |
+| Start | 10 | 19 | startet den Test (auf dem Handy gibt es dafür keinen Knopf) |
 
 ### Schlüsselschalter und Not-Aus
 

@@ -45,6 +45,8 @@ Eingang notAusEingang{pins::PIN_NOTAUS, gpio::Pull::Hoch};
 Eingang schluesselEingang{pins::PIN_SCHLUESSEL, gpio::Pull::Hoch};
 Eingang tasterUp{pins::PIN_TASTER_UP, gpio::Pull::Runter};
 Eingang tasterDown{pins::PIN_TASTER_DOWN, gpio::Pull::Runter};
+Eingang tasterStart{pins::PIN_TASTER_START, gpio::Pull::Runter};
+bool startWar = false;  // Pegel des Start-Tasters beim letzten Aufruf
 
 }  // namespace
 
@@ -58,6 +60,8 @@ void einrichten() {
     schluesselEingang.einrichten();
     tasterUp.einrichten();
     tasterDown.einrichten();
+    tasterStart.einrichten();
+    startWar = tasterStart.wert;  // beim Programmstart schon gedrueckt: zaehlt nicht als Druck
 }
 
 // Oeffner nach GND: normal geschlossen = LOW. Gedrueckt oder Kabel ab = HIGH (Pull-up) = Not-Aus.
@@ -77,6 +81,13 @@ char handfahrt() {
     const bool up = tasterUp.lesen(), down = tasterDown.lesen();
     if (up == down) return 0;
     return up ? 'r' : 'l';
+}
+
+bool startGedrueckt() {
+    const bool jetzt = tasterStart.lesen();
+    const bool gedrueckt = jetzt && !startWar;
+    startWar = jetzt;
+    return gedrueckt;
 }
 
 void leds(bool gruen, bool gelb, bool rot) {
