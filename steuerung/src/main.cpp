@@ -95,6 +95,8 @@ constexpr double GESCHWINDIGKEIT_MM_MIN = 5;      // Zuggeschwindigkeit, wenn ni
 // Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
 constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
+constexpr double HANDFAHRT_MAX_KRAFT_N = 5;       // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
+                                                  // oder Druck). Weiter geht es dann nur in die entlastende Richtung
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
@@ -847,12 +849,26 @@ static void fehlerAusloesen(const std::string& ursache) {
 }
 
 // Taster Up / Down: Klemme von Hand fahren, solange der Taster gedrueckt ist. Nicht waehrend eines Tests und
-// nicht im Fehler. Am Endschalter haelt der Motor von selbst an (motor.cpp), bei Ueberlast greift fehlerPruefen().
+// nicht im Fehler. Am Endschalter haelt der Motor von selbst an (motor.cpp).
+// Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
+// Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
+// die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
 static void handfahrtBedienen() {
-    static char faehrt = 0;  // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
+    static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
+    static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
     const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::EINSPANNEN || zustand == Zustand::KAMERA ||
                          zustand == Zustand::ENDE;
-    const char wunsch = erlaubt ? bedienung::handfahrt() : 0;
+    char wunsch = erlaubt ? bedienung::handfahrt() : 0;
+    const bool zuVielKraft = (wunsch == 'r' && werte.kraftRoh >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
+                             (wunsch == 'l' && werte.kraftRoh <= -einstellung::HANDFAHRT_MAX_KRAFT_N);
+    if (zuVielKraft && !gesperrt) {
+        char text[100];
+        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraftRoh,
+                      einstellung::HANDFAHRT_MAX_KRAFT_N);
+        hinweisMelden(text);
+    }
+    gesperrt = zuVielKraft;
+    if (zuVielKraft) wunsch = 0;
     if (wunsch == faehrt) return;
     if (faehrt) motor::stop();
     if (wunsch) {

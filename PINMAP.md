@@ -85,8 +85,8 @@ Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrückt = HIGH.
 
 | Taster | GPIO | Pin | Funktion |
 | --- | ---: | ---: | --- |
-| Up | 9 | 21 | Klemme fährt nach oben, solange gedrückt (nicht während eines Tests) |
-| Down | 11 | 23 | Klemme fährt nach unten, solange gedrückt (nicht während eines Tests) |
+| Up | 9 | 21 | Klemme fährt nach oben, solange gedrückt (nicht während eines Tests, hält bei 5 N an) |
+| Down | 11 | 23 | Klemme fährt nach unten, solange gedrückt (nicht während eines Tests, hält bei 5 N an) |
 | Start | 10 | 19 | im Schema, vom Programm noch nicht benutzt |
 
 ### Schlüsselschalter und Not-Aus
