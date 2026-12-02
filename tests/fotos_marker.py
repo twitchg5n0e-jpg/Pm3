@@ -10,9 +10,8 @@ Geprueft wird:
   2. Fotos mit allen vier Markern werden entzerrt (10 Pixel pro mm). Der Abstand der Striche in mm
      muss dann in allen Fotos fast gleich sein, egal von wo fotografiert wurde.
 
-ACHTUNG: Die Masse des Blatts stehen hier unten (BLATT_...). webserver/kamera.py rechnet (noch) mit
-einem Quadrat von 90 mm; mit diesem Blatt stimmt der Abstand in mm im Live-Betrieb erst, wenn dort
-dieselben Masse eingetragen sind.
+Das grosse Blatt gehoert nur zu diesen Testfotos, seine Masse stehen hier unten (BLATT_...).
+Am Pruefstand gilt das Quadrat von 90 mm aus webserver/kamera.py.
 
 Aufruf:  python tests/fotos_marker.py            (Rueckgabewert 1 bei einem Fehler)
          python tests/fotos_marker.py --bilder   (speichert die entzerrten Bilder mit den Linien)

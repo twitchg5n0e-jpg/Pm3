@@ -95,7 +95,7 @@ Handy (web/index.html)
 - Automatische Prüfung der Steuerung (ohne Handy, spielt Webserver und Kamera selbst): `python3 tests/pruefablauf.py` – 8 Abläufe (Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt …) und Vergleich der Kennwerte mit der simulierten Probe. Vorher `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build`.
 - Genauigkeit der Linienmessung: `python3 tests/optik_aufloesung.py` (künstliche Bilder, Rauschen und Fehler in µm).
 - Dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schwarze Striche auf weiss, weisse Striche auf schwarz; schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG): `python3 tests/optik_genauigkeit.py`.
-- Echte Handyfotos auf dem Markerblatt 180 × 267 mm (16 Stück, hartes Seitenlicht, verschiedene Blickwinkel): `python3 tests/fotos_marker.py`. Achtung: `webserver/kamera.py` rechnet noch mit dem 90-mm-Quadrat.
+- Echte Handyfotos auf dem Markerblatt 180 × 267 mm (16 Stück, hartes Seitenlicht, verschiedene Blickwinkel): `python3 tests/fotos_marker.py`. Das grosse Blatt gehört nur zu diesen Testfotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py`.
 - Linienerkennung mit den Testfotos, je als Original und als Negativ: `cd LineDetection && python3 test_messung.py`.
 - Handy-Seite allein: `web/index.html?demo` über einen Webserver öffnen, simuliert einen Zugversuch.
 - Webserver am Laptop ohne Zertifikat: `venv/bin/python webserver/server.py --http` (die Kamera geht dann nicht, Safari verlangt HTTPS).
