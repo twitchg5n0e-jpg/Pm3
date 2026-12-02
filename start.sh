@@ -12,6 +12,8 @@ cd "$(dirname "$0")"
 
 PROGRAMM=pruefstand                              # Steuerung mit der echten Hardware
 GPIO=steuerung/src/hardware/gpio/gpio.cpp
+PI_IP=172.20.10.14                               # feste Adresse des Pi am iPhone-USB-Hotspot
+
 if [ "${SIM:-0}" = 1 ]; then
     PROGRAMM=pruefstand_sim                      # dieselbe Steuerung mit simulierter Hardware
     GPIO=steuerung/simulation/gpio_simulation.cpp
@@ -41,8 +43,9 @@ fi
 
 # --- 3. Zertifikat fuer HTTPS (Safari gibt die Kamera nur ueber HTTPS frei) ---
 if [ ! -f cert.pem ]; then
-    openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-        -keyout key.pem -out cert.pem -subj "/CN=pruefstand"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+        -keyout key.pem -out cert.pem -subj "/CN=$PI_IP" \
+        -addext "subjectAltName=IP:$PI_IP,DNS:pruefstand.local"
 fi
 
 # --- 4. Webserver im Hintergrund, wird beim Beenden mitgestoppt ---
