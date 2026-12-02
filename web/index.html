@@ -633,6 +633,7 @@ function verbindeKamera() {
     // Antwort auf ein Bild: Rahmen, Status der Linienerkennung, Abstand
     linienStatus = d.linien;
     let text = 'Marker gefunden · Linien: ' + (LINIEN_TEXT[d.linien] || d.linien);
+    if (d.art) text += ` (${d.art})`;   // welche Probe erkannt wurde: helle mit dunklen Strichen oder umgekehrt
     if (d.abstand_mm != null) text += ` · Abstand ${d.abstand_mm.toFixed(2)} mm`;
     $('info').textContent = text;
     rahmen = { x: d.x, y: d.y, b: d.b, h: d.h };   // ab dem nächsten Bild benutzen

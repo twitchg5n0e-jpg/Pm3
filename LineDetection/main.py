@@ -93,14 +93,40 @@ def print_details(*texts):
 
 
 
-def to_gray(image):
+def search_modes():
+    """
+    Die Kontrastarten, in denen gesucht wird.
+
+    config.MODE = "AUTO": beide (dunkle Striche auf heller Probe und
+    helle Striche auf dunkler Probe), sonst nur die eingestellte.
+    """
+
+    if config.MODE == "AUTO":
+        return ["BLACK_ON_WHITE", "WHITE_ON_BLACK"]
+
+    if config.MODE in ("BLACK_ON_WHITE", "WHITE_ON_BLACK"):
+        return [config.MODE]
+
+    raise ValueError("Unbekannter Kontrastmodus")
+
+
+
+def to_gray(image, mode=None):
     """
     Wandelt ein Farbbild in ein Helligkeitsbild um.
 
-    Verwendet wird der hellste Farbkanal jedes Pixels. Dadurch ist
-    nur dunkel, was in ALLEN Kanälen dunkel ist (= schwarz). Ein grüner
-    Hintergrund bleibt hell, weil sein Grünkanal hell ist.
+    BLACK_ON_WHITE: Verwendet wird der hellste Farbkanal jedes Pixels.
+    Dadurch ist nur dunkel, was in ALLEN Kanälen dunkel ist (= schwarz).
+    Ein grüner Hintergrund bleibt hell, weil sein Grünkanal hell ist.
+
+    WHITE_ON_BLACK: Verwendet wird der dunkelste Farbkanal. Dadurch ist
+    nur hell, was in ALLEN Kanälen hell ist (= weiss).
+
+    mode: Kontrastart. Ohne Angabe gilt die erste aus search_modes().
     """
+
+    if mode is None:
+        mode = search_modes()[0]
 
     if image.ndim == 2:
         return image
@@ -108,26 +134,29 @@ def to_gray(image):
     # Nur die drei Farbkanäle verwenden (ein Alphakanal wird ignoriert)
     blue, green, red = cv2.split(image[:, :, :3])
 
-    if config.MODE == "WHITE_ON_BLACK":
+    if mode == "WHITE_ON_BLACK":
         return cv2.min(cv2.min(blue, green), red)
 
     return cv2.max(cv2.max(blue, green), red)
 
 
 
-def to_dark_gray(image):
+def to_dark_gray(image, mode=None):
     """
     Helligkeitsbild, in dem die gesuchten Linien dunkel sind
-    (bei WHITE_ON_BLACK wird das Bild dafür invertiert).
+    (bei WHITE_ON_BLACK wird das Bild dafür invertiert). Danach ist
+    der ganze Ablauf für beide Kontrastarten derselbe.
     """
 
-    gray = to_gray(image)
+    if mode is None:
+        mode = search_modes()[0]
 
-    if config.MODE == "BLACK_ON_WHITE":
+    gray = to_gray(image, mode)
+
+    if mode == "BLACK_ON_WHITE":
         return gray
 
-    if config.MODE == "WHITE_ON_BLACK":
-        # Bild invertieren, danach ist der Ablauf identisch
+    if mode == "WHITE_ON_BLACK":
         return 255 - gray
 
     raise ValueError("Unbekannter Kontrastmodus")
@@ -170,18 +199,90 @@ def clean_binary(binary, image_width):
 
 
 
-def preprocess(image, threshold_factor=None):
+def local_background(gray, image_width):
     """
-    Erzeugt ein Binärbild mit schwarzen Objekten als weisse Pixel.
+    Helligkeit der Umgebung jedes Pixels, OHNE schmale dunkle Stellen:
+    Alles Dunkle, das schmaler ist als der Filter (also auch die
+    gesuchten Striche), wird mit der Helligkeit daneben aufgefüllt
+    (morphologisches Closing). Grosse dunkle Flächen bleiben dunkel.
+
+    Damit lässt sich ein Strich mit seiner direkten Umgebung (der
+    Probe) vergleichen statt mit dem ganzen Bild. Das funktioniert
+    auch, wenn der Hintergrund neben der Probe so dunkel ist wie der
+    Strich, bei schwachem Kontrast und bei ungleichmässigem Licht.
+
+    image_width ist die Breite des GANZEN Bildes (wie bei clean_binary).
+    """
+
+    size = int(round(image_width * config.LOCAL_KERNEL_RATIO))
+    size = max(5, size | 1)
+
+    # Rechteckiger Filter: wird von OpenCV sehr schnell gerechnet,
+    # auch wenn er gross ist
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (size, size))
+
+    return cv2.morphologyEx(gray, cv2.MORPH_CLOSE, kernel)
+
+
+
+def local_binary(gray, threshold_factor, image_width, background=None):
+    """
+    Binärbild aus dem Vergleich mit der Umgebung: Ein Pixel gilt als
+    Strich, wenn es dunkler ist als Faktor * Helligkeit der Umgebung.
+    """
+
+    if background is None:
+        background = local_background(gray, image_width)
+
+    # gray < Faktor * Umgebung, in Ganzzahlen gerechnet (schnell)
+    limit = cv2.convertScaleAbs(background, alpha=threshold_factor)
+
+    binary = cv2.compare(gray, limit, cv2.CMP_LT)
+
+    return clean_binary(binary, image_width)
+
+
+
+def preprocess(image, threshold_factor=None, mode=None, method="global",
+               cache=None):
+    """
+    Erzeugt ein Binärbild mit den gesuchten Strichen als weisse Pixel.
 
     threshold_factor: Schwelle relativ zur Bildhelligkeit. Ohne Angabe
     wird der erste (strengste) Wert aus config.THRESHOLD_FACTORS benutzt.
+
+    mode: Kontrastart (siehe to_dark_gray).
+
+    method:
+    "global"  Schwelle = Faktor * mittlere Helligkeit des ganzen Bildes
+    "local"   Schwelle = Faktor * Helligkeit der direkten Umgebung
+
+    cache: dict, in dem Zwischenbilder für weitere Schwellen
+    aufbewahrt werden (spart Rechenzeit), oder None.
     """
 
     if threshold_factor is None:
         threshold_factor = config.THRESHOLD_FACTORS[0]
 
-    gray = to_dark_gray(image)
+    if cache is None:
+        cache = {}
+
+    if cache.get("gray") is None:
+        cache["gray"] = to_dark_gray(image, mode)
+
+    gray = cache["gray"]
+
+    if method == "local":
+
+        if cache.get("background") is None:
+            cache["background"] = local_background(gray, image.shape[1])
+
+        return local_binary(
+            gray,
+            threshold_factor,
+            image.shape[1],
+            cache["background"]
+        )
 
     # Schwelle relativ zur mittleren Helligkeit des Bildes
     # (jedes 8. Pixel reicht für den Median und spart Rechenzeit)
@@ -382,6 +483,25 @@ def remove_thin_parts(mask, offset_x, offset_y, max_size):
 
 
 
+def in_ignored_region(point, width, height):
+    """
+    Liegt der Punkt in einem der gesperrten Bereiche aus
+    config.IGNORE_REGIONS? (Rechtecke als Anteile der Bildgrösse:
+    links, oben, rechts, unten)
+    """
+
+    x = point[0] / width
+    y = point[1] / height
+
+    for left, top, right, bottom in config.IGNORE_REGIONS:
+
+        if left <= x <= right and top <= y <= bottom:
+            return True
+
+    return False
+
+
+
 def detect_lines(binary, core=None):
     """
     Sucht längliche, gerade Flächen im Binärbild.
@@ -498,6 +618,11 @@ def detect_lines(binary, core=None):
             ):
                 continue
 
+            # Linien in gesperrten Bereichen (z.B. das Muster der
+            # ArUco-Marker) sind keine Markierung
+            if in_ignored_region(line["center"], width, height):
+                continue
+
             candidates.append(line)
 
     print_details(
@@ -573,9 +698,9 @@ def relative_difference(value1, value2):
 
 
 
-def select_line_pair(candidates):
+def rate_pair(line1, line2):
     """
-    Sucht das am besten passende Linienpaar.
+    Bewertet, wie gut zwei Linien als Markierungspaar zusammenpassen.
 
     Kriterien:
     1. Parallelität
@@ -584,6 +709,80 @@ def select_line_pair(candidates):
     4. Überlappung in Linienrichtung
 
     Der Abstand zwischen den Linien wird nicht bewertet.
+
+    Rückgabe: Bewertung (0 = perfekt, grösser = schlechter) oder None,
+    falls die beiden Linien kein gültiges Paar sind.
+    """
+
+    # 1. Parallelität
+    angle_diff = angle_difference(
+        line1["angle"],
+        line2["angle"]
+    )
+
+    if angle_diff > config.MAX_ANGLE_DIFFERENCE:
+        return None
+
+    angle_score = (
+        angle_diff / config.MAX_ANGLE_DIFFERENCE
+    )
+
+    # 2. Ähnliche Linienlänge
+    length_difference = relative_difference(
+        line1["length"],
+        line2["length"]
+    )
+
+    if length_difference > config.MAX_LENGTH_DIFFERENCE:
+        return None
+
+    length_score = (
+        length_difference / config.MAX_LENGTH_DIFFERENCE
+    )
+
+    # 3. Ähnliche Liniendicke
+    thickness_difference = relative_difference(
+        line1["thickness"],
+        line2["thickness"]
+    )
+
+    if thickness_difference > config.MAX_THICKNESS_DIFFERENCE:
+        return None
+
+    thickness_score = (
+        thickness_difference / config.MAX_THICKNESS_DIFFERENCE
+    )
+
+    # 4. Überlappung
+    overlap_ratio = calculate_overlap_ratio(
+        line1, line2
+    )
+
+    if overlap_ratio < config.MIN_OVERLAP_RATIO:
+        return None
+
+    overlap_score = 1.0 - overlap_ratio
+
+    # 5. Gesamtbewertung
+    score = (
+        config.ANGLE_WEIGHT * angle_score
+        + config.LENGTH_WEIGHT * length_score
+        + config.THICKNESS_WEIGHT * thickness_score
+        + config.OVERLAP_WEIGHT * overlap_score
+    )
+
+    # Schlecht passende Paare verwerfen: lieber kein Resultat
+    # als ein falscher Abstand
+    if score > config.MAX_PAIR_SCORE:
+        return None
+
+    return score
+
+
+
+def select_line_pair(candidates):
+    """
+    Sucht das am besten passende Linienpaar (Bewertung: rate_pair).
     """
 
     best_pair = None
@@ -610,73 +809,15 @@ def select_line_pair(candidates):
             line1 = candidates[i]
             line2 = candidates[j]
 
-            # 1. Parallelität
-            angle_diff = angle_difference(
-                line1["angle"],
-                line2["angle"]
-            )
+            score = rate_pair(line1, line2)
 
-            if angle_diff > config.MAX_ANGLE_DIFFERENCE:
+            if score is None:
                 continue
-
-            angle_score = (
-                angle_diff / config.MAX_ANGLE_DIFFERENCE
-            )
-
-            # 2. Ähnliche Linienlänge
-            length_difference = relative_difference(
-                line1["length"],
-                line2["length"]
-            )
-
-            if length_difference > config.MAX_LENGTH_DIFFERENCE:
-                continue
-
-            length_score = (
-                length_difference / config.MAX_LENGTH_DIFFERENCE
-            )
-
-            # 3. Ähnliche Liniendicke
-            thickness_difference = relative_difference(
-                line1["thickness"],
-                line2["thickness"]
-            )
-
-            if thickness_difference > config.MAX_THICKNESS_DIFFERENCE:
-                continue
-
-            thickness_score = (
-                thickness_difference / config.MAX_THICKNESS_DIFFERENCE
-            )
-
-            # 4. Überlappung
-            overlap_ratio = calculate_overlap_ratio(
-                line1, line2
-            )
-
-            if overlap_ratio < config.MIN_OVERLAP_RATIO:
-                continue
-
-            overlap_score = 1.0 - overlap_ratio
-
-            # 5. Gesamtbewertung
-            score = (
-                config.ANGLE_WEIGHT * angle_score
-                + config.LENGTH_WEIGHT * length_score
-                + config.THICKNESS_WEIGHT * thickness_score
-                + config.OVERLAP_WEIGHT * overlap_score
-            )
 
             print_details(
                 f"Paar {i+1}/{j+1}: "
-                f"Winkeldifferenz={angle_diff:.2f}°, "
                 f"Bewertung={score:.3f}"
             )
-
-            # Schlecht passende Paare verwerfen: lieber kein Resultat
-            # als ein falscher Abstand
-            if score > config.MAX_PAIR_SCORE:
-                continue
 
             # Strichdicke des Paars = mittlere Dicke (Fläche / Länge)
             # der dünneren der beiden Linien
@@ -737,35 +878,127 @@ def fit_edge(positions, edge, tolerance):
 
 
 
-def refine_line(image, line):
+def measure_edge(part, band_columns, band_level, sample_level,
+                 strip_rows, max_reach):
     """
-    Misst eine gefundene Markierung im Originalbild genauer nach.
+    Sucht in jeder Spalte die Kante des Bands, von aussen (hell, Zeile
+    0) nach innen (dunkel, letzte Zeile = Bandmitte).
 
-    Die Fläche aus dem Binärbild hängt von der globalen Schwelle ab
-    und enthält auch die Teile des Bands, die um die Probenkante
-    herum laufen. Hier wird deshalb ein kleiner Ausschnitt um das
-    Band so gedreht, dass das Band waagrecht liegt. In jeder Spalte
-    wird die Ober- und Unterkante gesucht (Halbwert zwischen Band und
-    heller Umgebung, auf Bruchteile eines Pixels genau). Durch beide
-    Kanten wird je eine Gerade gelegt. Die Mittelachse des Bands ist
-    die Mitte zwischen diesen beiden Geraden.
+    1. Grob: erstes Pixel, das dunkler ist als der Halbwert.
+    2. Fein: In einem kleinen Fenster um diese Stelle wird die
+       Helligkeit aufsummiert (Flächenmethode). Ein Pixel, das zu 30 %
+       auf dem Band liegt, ist auch um 30 % dunkler: Die Summe ergibt
+       darum die Lage der Kante auf Bruchteile eines Pixels genau, und
+       zwar unabhängig davon, wie unscharf das Bild ist und wo die
+       Kante zwischen zwei Pixeln liegt. (Die frühere Interpolation
+       zwischen nur zwei Pixeln hatte je nach Lage der Kante einen
+       kleinen systematischen Fehler und war bei Unschärfe verrauscht.)
 
-    Rückgabe: die verbesserte Linie, oder die unveränderte Linie,
+    band_columns: Helligkeit des Bands in jeder Spalte.
+    band_level, sample_level: Helligkeit von Band und Umgebung (ganzer
+    Ausschnitt), für den Halbwert.
+    strip_rows: so viele Zeilen direkt ausserhalb des Fensters ergeben
+    die Helligkeit der Umgebung in dieser Spalte.
+    max_reach: grösste halbe Fensterhöhe.
+
+    Rückgabe: Lage der Kante pro Spalte (Zeile, Pixelmitte = ganze
+    Zahl), NaN für unbrauchbare Spalten.
+    """
+
+    rows, width = part.shape
+    columns = np.arange(width)
+
+    threshold = (band_level + sample_level) / 2
+
+    dark = part < threshold
+
+    row = np.argmax(dark, axis=0)
+
+    # Unbrauchbar: gar kein dunkles Pixel oder schon am Rand dunkel
+    usable = dark.any(axis=0) & (row > 0)
+
+    row = np.maximum(row, 1)
+
+    outside = part[row - 1, columns]
+    inside = part[row, columns]
+
+    # Wie unscharf ist die Kante? Aus dem Helligkeitssprung zwischen
+    # den beiden Pixeln an der Kante: scharf = fast der ganze Kontrast,
+    # unscharf = nur ein kleiner Teil davon. Das Fenster muss die
+    # ganze unscharfe Kante enthalten.
+    reach = 2
+
+    if usable.any():
+
+        step = float(np.median((outside - inside)[usable]))
+        blur = (sample_level - band_level) / max(2.5 * step, 1e-6)
+
+        reach = int(np.ceil(2.5 * blur)) + 1
+
+    reach = max(2, min(reach, max_reach))
+
+    # Das Fenster und der Streifen für die Umgebung müssen im
+    # Ausschnitt liegen
+    usable &= (row - reach - strip_rows >= 0) & (row + reach <= rows)
+
+    offsets = np.arange(-reach, reach)
+
+    window_rows = np.clip(row[None, :] + offsets[:, None], 0, rows - 1)
+    window = part[window_rows, columns[None, :]]
+
+    strip_offsets = -reach - 1 - np.arange(strip_rows)
+
+    strip = part[
+        np.clip(row[None, :] + strip_offsets[:, None], 0, rows - 1),
+        columns[None, :]
+    ]
+
+    # Helligkeit der Umgebung direkt neben der Kante, pro Spalte
+    # (gleicht ungleichmässiges Licht entlang des Bands aus)
+    outside_level = strip.mean(axis=0)
+
+    span = outside_level - band_columns
+
+    # Spalten ohne klaren Kontrast (z.B. neben der Probe) weglassen
+    usable &= span > 0.5 * (sample_level - band_level)
+
+    span = np.maximum(span, 1e-6)
+
+    # Anzahl "heller" Zeilen im Fenster (mit Bruchteilen)
+    bright_rows = ((window - band_columns[None, :]) / span[None, :]).sum(axis=0)
+
+    edge = (row - reach) + bright_rows - 0.5
+
+    edge[~usable] = np.nan
+
+    return edge
+
+
+
+def refine_once(image, line):
+    """
+    Ein Durchgang der Nachmessung (siehe refine_line).
+
+    Rückgabe: die verbesserte Linie, oder dieselbe Linie (unverändert),
     falls die Nachmessung nicht verlässlich ist.
     """
+
+    mode = line.get("mode")
 
     direction = line["direction"]
     normal = line["normal"]
     thickness = line["thickness"]
 
     # Grösse des Ausschnitts: etwas länger als das Band und auf
-    # beiden Seiten etwa eine halbe Banddicke helle Umgebung
+    # beiden Seiten helle Umgebung
     middle = (line["p1"] + line["p2"]) / 2
 
     half_width = int(
         line["length"] * (0.5 + config.REFINE_END_MARGIN)
     )
-    half_height = int(thickness) + 2
+    half_height = int(
+        thickness * (0.5 + config.REFINE_SURROUND_RATIO)
+    ) + 4
 
     width = 2 * half_width + 1
     height = 2 * half_height + 1
@@ -787,10 +1020,8 @@ def refine_line(image, line):
         borderMode=cv2.BORDER_REPLICATE
     )
 
-    patch = to_gray(patch).astype(np.float32)
-
-    if config.MODE == "WHITE_ON_BLACK":
-        patch = 255 - patch
+    # Helligkeitsbild, in dem das Band dunkel ist (beide Kontrastarten)
+    patch = to_dark_gray(patch, mode).astype(np.float32)
 
     # Entlang des Bands glätten: dämpft Rauschen und Glanzpunkte,
     # ohne die Kanten quer zum Band zu verwischen
@@ -819,45 +1050,30 @@ def refine_line(image, line):
     if band_level > config.REFINE_MAX_BAND_LEVEL * darkest_surrounding:
         return line
 
-    # Kanten in jeder Spalte suchen: von aussen (hell) nach innen
-    # bis zum ersten Pixel, das dunkler ist als der Halbwert
+    # Helligkeit des Bands in jeder Spalte
+    band_columns = np.median(
+        patch[half_height - core_rows:half_height + core_rows + 1],
+        axis=0
+    )
+
+    # Das Messfenster an der Kante darf nicht bis zur anderen Kante
+    # reichen
+    max_reach = max(2, int(thickness * config.REFINE_MAX_REACH_RATIO))
+
     positions = np.arange(width, dtype=np.float64)
-    columns = np.arange(width)
 
-    edges = []
+    # Obere Kante von oben, untere Kante von unten gesucht
+    top = measure_edge(
+        patch[:half_height + 1],
+        band_columns, band_level, level_above,
+        strip_rows, max_reach
+    )
 
-    for part, sample_level in (
-        (patch[:half_height + 1], level_above),
-        (patch[::-1][:half_height + 1], level_below)
-    ):
-
-        threshold = (band_level + sample_level) / 2
-
-        dark = part < threshold
-
-        row = np.argmax(dark, axis=0)
-
-        # Unbrauchbar: gar kein dunkles Pixel oder schon am Rand dunkel
-        usable = dark.any(axis=0) & (row > 0)
-
-        row = np.maximum(row, 1)
-
-        outside = part[row - 1, columns]
-        inside = part[row, columns]
-
-        # Genaue Lage des Halbwerts zwischen den beiden Pixeln
-        edge = row - 1 + (outside - threshold) / np.maximum(
-            outside - inside,
-            1e-6
-        )
-
-        edge[~usable] = np.nan
-
-        edges.append(edge)
-
-    # Zeilen von oben gezählt (die untere Kante wurde von unten gesucht)
-    top = edges[0]
-    bottom = height - 1 - edges[1]
+    bottom = height - 1 - measure_edge(
+        patch[::-1][:half_height + 1],
+        band_columns, band_level, level_below,
+        strip_rows, max_reach
+    )
 
     # Geraden durch beide Kanten, Ausreisser weglassen
     tolerance = max(1.0, thickness * config.REFINE_EDGE_TOLERANCE)
@@ -901,7 +1117,13 @@ def refine_line(image, line):
     if abs(np.degrees(np.arctan(slope))) > config.MAX_ANGLE_DIFFERENCE:
         return line
 
-    if new_thickness < 0.5 * thickness or new_thickness > 2.0 * thickness:
+    # (In einem unscharfen Bild ist die Fläche aus dem Binärbild viel
+    # schmaler als das Band: darum darf die Dicke stärker wachsen
+    # als schrumpfen.)
+    if (
+        new_thickness < 0.5 * thickness
+        or new_thickness > config.REFINE_MAX_THICKNESS_GROWTH * thickness
+    ):
         return line
 
     # Zurück ins Bild rechnen
@@ -929,7 +1151,51 @@ def refine_line(image, line):
     refined["p1"] = p1
     refined["p2"] = p2
 
+    # Kontrast des Bands zur Umgebung (0 = keiner, 1 = schwarz auf hell)
+    refined["contrast"] = float(
+        1.0 - band_level / max(darkest_surrounding, 1e-6)
+    )
+
+    # Gemessene Helligkeit von Band und Umgebung (für die Schwelle
+    # beim Verfolgen, siehe update_track_threshold)
+    refined["band_level"] = float(band_level)
+    refined["surround_level"] = float(darkest_surrounding)
+
     return refined
+
+
+
+def refine_line(image, line):
+    """
+    Misst eine gefundene Markierung im Originalbild genauer nach.
+
+    Die Fläche aus dem Binärbild hängt von der Schwelle ab und enthält
+    auch die Teile des Bands, die um die Probenkante herum laufen.
+    Hier wird deshalb ein kleiner Ausschnitt um das Band so gedreht,
+    dass das Band waagrecht liegt. In jeder Spalte wird die Ober- und
+    Unterkante gesucht (auf Bruchteile eines Pixels genau, siehe
+    measure_edge). Durch beide Kanten wird je eine Gerade gelegt. Die
+    Mittelachse des Bands ist die Mitte zwischen diesen beiden Geraden.
+
+    Das wird config.REFINE_PASSES mal wiederholt: Im zweiten Durchgang
+    liegt der Ausschnitt schon genau auf dem Band (richtige Neigung
+    und Dicke), das Ergebnis wird dadurch noch etwas genauer.
+
+    Rückgabe: die verbesserte Linie, oder die unveränderte Linie,
+    falls die Nachmessung nicht verlässlich ist.
+    """
+
+    for _ in range(max(1, config.REFINE_PASSES)):
+
+        refined = refine_once(image, line)
+
+        # Nicht (mehr) verlässlich: beim letzten guten Stand bleiben
+        if refined is line:
+            break
+
+        line = refined
+
+    return line
 
 
 
@@ -1106,12 +1372,46 @@ def draw_results(image, selected_pair, distance_px=None):
 
 
 
+def update_track_threshold(line, median):
+    """
+    Legt die Schwelle (Grauwert) fest, mit der diese Linie im NÄCHSTEN
+    Bild gesucht wird.
+
+    Die Schwelle der Suche bezieht sich auf das ganze Bild. Bei
+    ungleichmässigem Licht oder einer glänzenden Markierung liegt sie
+    für eine der beiden Linien manchmal nur knapp über der Helligkeit
+    des Bands: Die Fläche flackert dann von Bild zu Bild und die Linie
+    geht verloren. Darum wird die Schwelle dieser Linie angehoben, bis
+    sie einen Mindestabstand zur gemessenen Helligkeit ihres Bands hat
+    (nur wenn die Nachmessung gelungen ist). Gesenkt wird sie nie:
+    Eine lockerere Schwelle als nötig verbindet das Band mit Schatten.
+
+    median: mittlere Helligkeit des Bildes, in dem gemessen wurde.
+    """
+
+    if "band_level" not in line or config.TRACK_THRESHOLD_LEVEL <= 0:
+        return
+
+    lowest = line["band_level"] + config.TRACK_THRESHOLD_LEVEL * (
+        line["surround_level"] - line["band_level"]
+    )
+
+    # Bisherige Schwelle, umgerechnet auf die Helligkeit dieses Bildes
+    if line["median"] > 0:
+        line["threshold"] *= median / line["median"]
+
+    line["threshold"] = max(line["threshold"], lowest)
+    line["median"] = median
+
+
+
 def find_pair(image, threshold_factor, cache):
     """
     Sucht mit EINER Schwelle nach dem Linienpaar.
 
-    cache merkt sich die Resultate pro Schwelle, damit keine Schwelle
-    zweimal gerechnet wird.
+    cache enthält Kontrastart ("mode"), Verfahren ("method") und die
+    Liste der Schwellen ("factors") und merkt sich die Resultate pro
+    Schwelle, damit keine Schwelle zweimal gerechnet wird.
 
     Rückgabe: Linienpaar oder None
     """
@@ -1119,12 +1419,19 @@ def find_pair(image, threshold_factor, cache):
     if threshold_factor in cache["pairs"]:
         return cache["pairs"][threshold_factor]
 
-    strictest_factor = config.THRESHOLD_FACTORS[0]
+    strictest_factor = cache["factors"][0]
 
-    binary = preprocess(image, threshold_factor)
+    binary = preprocess(
+        image,
+        threshold_factor,
+        cache["mode"],
+        cache["method"],
+        cache
+    )
 
     # Bei gelockerter Schwelle wird der schwarze Kern geprüft
-    if threshold_factor > strictest_factor:
+    # (nur beim Vergleich mit dem ganzen Bild)
+    if cache["method"] == "global" and threshold_factor > strictest_factor:
         candidates = detect_lines(binary, cache["core"])
 
     else:
@@ -1173,11 +1480,13 @@ def is_same_pair(pair1, pair2):
 
 
 
-def process_image(image):
+def search_pair(image, mode, method):
     """
-    Führt die ganze Auswertung für ein Bild durch.
+    Sucht das Linienpaar in EINER Kontrastart mit EINEM Verfahren.
 
-    Rückgabe: (Linienpaar oder None, Abstand in Pixel oder None)
+    mode: "BLACK_ON_WHITE" oder "WHITE_ON_BLACK"
+    method: "global" (Schwelle relativ zum ganzen Bild) oder
+    "local" (Schwelle relativ zur direkten Umgebung)
 
     Die Suche arbeitet mit Backtracking: Zuerst wird mit der strengsten
     Schwelle gesucht. Ein gefundenes Paar gilt erst, wenn dasselbe Paar
@@ -1185,16 +1494,27 @@ def process_image(image):
     wird. Echte Markierungen bleiben dabei an ihrem Platz, zufällig
     passende Schatten oder Flecken nicht. Ein nicht bestätigtes Paar
     wird verworfen und die Suche geht mit der nächsten Schwelle weiter.
+
+    Rückgabe: Linienpaar (noch nicht nachgemessen) oder None
     """
 
-    selected_pair = None
+    if method == "local":
+        factors = config.LOCAL_THRESHOLD_FACTORS
+
+    else:
+        factors = config.THRESHOLD_FACTORS
 
     cache = {
         "pairs": {},
-        "core": None
+        "core": None,
+        "mode": mode,
+        "method": method,
+        "factors": factors
     }
 
-    for threshold_factor in config.THRESHOLD_FACTORS:
+    selected_pair = None
+
+    for threshold_factor in factors:
 
         pair = find_pair(image, threshold_factor, cache)
 
@@ -1232,19 +1552,127 @@ def process_image(image):
         print_details("Paar nicht bestätigt, suche weiter.")
 
     if selected_pair is None:
-        return None, None
+        return None
 
-    # Schwelle (Grauwert) merken, mit der das Paar gefunden wurde.
-    # Die Verfolgung in den nächsten Bildern benutzt dieselbe Schwelle.
-    median = float(np.median(to_dark_gray(image[::8, ::8])))
+    # Merken, wie das Paar gefunden wurde. Die Verfolgung in den
+    # nächsten Bildern benutzt dieselbe Kontrastart und Schwelle.
+    median = float(np.median(cache["gray"][::8, ::8]))
+
+    selected_pair = [dict(line) for line in selected_pair]
 
     for line in selected_pair:
+        line["mode"] = mode
+        line["method"] = method
+        line["factor"] = threshold_factor
         line["threshold"] = threshold_factor * median
         line["median"] = median
         line["coarse_length"] = line["length"]
 
-    # Beide Markierungen im Originalbild genauer nachmessen
-    selected_pair = [refine_line(image, line) for line in selected_pair]
+    return selected_pair
+
+
+
+def pair_quality(pair):
+    """
+    Wie sicher ist ein gefundenes Paar die gesuchte Markierung?
+    (für die Wahl zwischen den beiden Kontrastarten, grösser = besser)
+
+    Echte Markierungen haben saubere, gerade Kanten und einen starken
+    Kontrast zur Probe: Bei beiden Linien muss die Nachmessung
+    gelungen sein, dann zählt der schwächere Kontrast der beiden.
+    """
+
+    refined = all("contrast" in line for line in pair)
+
+    contrast = min(line.get("contrast", 0.0) for line in pair)
+
+    return (refined, contrast)
+
+
+
+def search_refined_pair(image, mode, method):
+    """
+    Sucht das Linienpaar in einer Kontrastart mit einem Verfahren
+    (search_pair) und misst beide Markierungen im Originalbild genauer
+    nach.
+
+    Rückgabe: Linienpaar oder None
+    """
+
+    pair = search_pair(image, mode, method)
+
+    if pair is None:
+        return None
+
+    pair = [refine_line(image, line) for line in pair]
+
+    for line in pair:
+        update_track_threshold(line, line["median"])
+
+    return pair
+
+
+
+def process_image(image, hint=None):
+    """
+    Führt die ganze Auswertung für ein Bild durch.
+
+    hint: (Kontrastart, Verfahren) aus dem vorherigen Bild einer
+    Bildfolge oder None. Damit wird zuerst genau so gesucht wie beim
+    letzten Mal; nur wenn das nichts findet, wird alles durchprobiert.
+    Das spart im Live-Betrieb den grössten Teil der Rechenzeit, und
+    die Anzeige springt nicht zwischen zwei Paaren hin und her.
+
+    Rückgabe: (Linienpaar oder None, Abstand in Pixel oder None)
+
+    Gesucht wird in jeder Kontrastart aus search_modes() (bei
+    config.MODE = "AUTO" also dunkle Striche auf heller Probe UND
+    helle Striche auf dunkler Probe). Finden beide ein Paar, gilt das
+    mit den saubereren Kanten und dem stärkeren Kontrast.
+
+    Zuerst wird die Schwelle relativ zum ganzen Bild gesetzt. Wird so
+    nichts gefunden (schwacher Kontrast, Hintergrund so dunkel wie die
+    Striche, ungleichmässiges Licht), wird jeder Strich mit seiner
+    direkten Umgebung verglichen.
+
+    Welche Kontrastart gefunden wurde, steht danach in
+    pair[0]["mode"].
+    """
+
+    methods = ["global"]
+
+    if config.LOCAL_THRESHOLD_FACTORS:
+        methods.append("local")
+
+    selected_pair = None
+
+    # Zuerst so suchen wie im vorherigen Bild
+    if hint is not None and hint[0] in search_modes() and hint[1] in methods:
+        selected_pair = search_refined_pair(image, hint[0], hint[1])
+
+    if selected_pair is None:
+
+        for method in methods:
+
+            found = []
+
+            for mode in search_modes():
+
+                # Schon oben ohne Erfolg probiert
+                if hint == (mode, method):
+                    continue
+
+                pair = search_refined_pair(image, mode, method)
+
+                if pair is not None:
+                    found.append(pair)
+
+            if found:
+                selected_pair = max(found, key=pair_quality)
+                break
+
+    if selected_pair is None:
+        return None, None
 
     distance_px, distance_mm = calculate_distance(
         selected_pair[0],
@@ -1290,18 +1718,26 @@ def track_line(image, line, brightness, search_ratio):
     if right - left < 3 or bottom - top < 3:
         return None
 
-    gray = to_dark_gray(image[top:bottom, left:right])
+    gray = to_dark_gray(image[top:bottom, left:right], line.get("mode"))
 
-    # Gleiche Schwelle wie beim Finden des Paars, angepasst an die
-    # aktuelle Bildhelligkeit (Belichtung, Lampe, Wolke)
-    _, binary = cv2.threshold(
-        gray,
-        line["threshold"] * brightness,
-        255,
-        cv2.THRESH_BINARY_INV
-    )
+    if line.get("method") == "local":
 
-    binary = clean_binary(binary, width)
+        # Paar wurde im Vergleich mit der direkten Umgebung gefunden:
+        # genau so weitersuchen (unabhängig von der Bildhelligkeit)
+        binary = local_binary(gray, line["factor"], width)
+
+    else:
+
+        # Gleiche Schwelle wie beim Finden des Paars, angepasst an die
+        # aktuelle Bildhelligkeit (Belichtung, Lampe, Wolke)
+        _, binary = cv2.threshold(
+            gray,
+            line["threshold"] * brightness,
+            255,
+            cv2.THRESH_BINARY_INV
+        )
+
+        binary = clean_binary(binary, width)
 
     # Lücken im Band schliessen (z.B. Glanzstellen), damit das Band
     # nicht in Bruchstücke zerfällt. Geschlossen wird nur ENTLANG des
@@ -1388,6 +1824,9 @@ def track_line(image, line, brightness, search_ratio):
     if best_line is None:
         return None
 
+    best_line["mode"] = line.get("mode")
+    best_line["method"] = line.get("method")
+    best_line["factor"] = line.get("factor")
     best_line["threshold"] = line["threshold"]
     best_line["median"] = line["median"]
     best_line["coarse_length"] = best_line["length"]
@@ -1395,6 +1834,11 @@ def track_line(image, line, brightness, search_ratio):
     # Im Originalbild genauer nachmessen
     coarse_line = best_line
     best_line = refine_line(image, coarse_line)
+
+    # Schwelle für das nächste Bild (brightness * median = mittlere
+    # Helligkeit dieses Bildes)
+    if best_line is not coarse_line:
+        update_track_threshold(best_line, brightness * line["median"])
 
     # Die Fläche reicht bis an den Rand des Suchfensters, z.B. weil ein
     # Schatten an der Probenkante am Band hängt. Das Resultat gilt nur,
@@ -1462,7 +1906,9 @@ def track_pair(image, previous_pair):
     brightness = 1.0
 
     if previous_pair[0]["median"] > 0:
-        median = float(np.median(to_dark_gray(image[::8, ::8])))
+        median = float(np.median(
+            to_dark_gray(image[::8, ::8], previous_pair[0].get("mode"))
+        ))
         brightness = median / previous_pair[0]["median"]
 
     for line in previous_pair:
@@ -1493,6 +1939,10 @@ def is_similar_pair(old_pair, new_pair):
     den vorher verfolgten Markierungen passt: fast gleicher Abstand
     und gleich dicke Bänder.
     """
+
+    # Helle Striche werden nie zu dunklen Strichen
+    if old_pair[0].get("mode") != new_pair[0].get("mode"):
+        return False
 
     old_distance, _ = calculate_distance(old_pair[0], old_pair[1])
     new_distance, _ = calculate_distance(new_pair[0], new_pair[1])
@@ -1542,7 +1992,11 @@ def create_tracker():
         "pair": None,
         "confirmed": False,
         "lost_frames": 0,
-        "status": "suche"
+        "status": "suche",
+
+        # (Kontrastart, Verfahren) des zuletzt gefundenen Paars:
+        # damit wird im nächsten Bild zuerst gesucht
+        "hint": None
     }
 
 
@@ -1575,6 +2029,7 @@ def reset_tracker(tracker):
     tracker["confirmed"] = False
     tracker["lost_frames"] = 0
     tracker["status"] = "suche"
+    tracker["hint"] = None
 
 
 
@@ -1637,7 +2092,7 @@ def process_frame(image, tracker):
         # Abstand). Ein anderes Paar wird NICHT übernommen.
         if tracker["lost_frames"] > config.TRACK_MAX_LOST_FRAMES:
 
-            pair, distance_px = process_image(image)
+            pair, distance_px = process_image(image, tracker.get("hint"))
 
             if pair is not None and is_similar_pair(tracker["pair"], pair):
 
@@ -1650,7 +2105,7 @@ def process_frame(image, tracker):
         return None, None
 
     # Noch nichts bestätigt: Suche im ganzen Bild
-    pair, distance_px = process_image(image)
+    pair, distance_px = process_image(image, tracker.get("hint"))
 
     tracker["pair"] = pair
 
@@ -1660,6 +2115,7 @@ def process_frame(image, tracker):
         return None, None
 
     tracker["status"] = "gefunden"
+    tracker["hint"] = (pair[0]["mode"], pair[0]["method"])
 
     # Ohne Bestätigung von aussen direkt verfolgen
     if config.TRACK_AUTO_CONFIRM:
@@ -1787,6 +2243,11 @@ def main():
         )
 
         print("\nErkanntes Linienpaar:")
+        if selected_pair[0]["mode"] == "WHITE_ON_BLACK":
+            print("Probe: dunkel mit hellen Strichen")
+        else:
+            print("Probe: hell mit dunklen Strichen")
+
         print(f"Linie 1 Winkel: {selected_pair[0]['angle']:.2f}°")
         print(f"Linie 2 Winkel: {selected_pair[1]['angle']:.2f}°")
         print(f"Winkeldifferenz: {angle_diff:.2f}°")

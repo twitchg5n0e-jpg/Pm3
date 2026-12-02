@@ -7,3 +7,7 @@ daten/
 # Zertifikat und privater Schluessel (start.sh erzeugt sie), nie ins Repository
 key.pem
 cert.pem
+
+# Ausgabe von tests/fotos_marker.py --bilder und tests/optik_genauigkeit.py --bilder
+tests/fotos_marker_bilder/
+tests/optik_bilder/

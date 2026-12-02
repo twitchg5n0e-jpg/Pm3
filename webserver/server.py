@@ -174,6 +174,7 @@ async def bilder_auswerten(ws, entzerrung, messung, melden):
             await ws.send_json({**kamera.rahmen(marker, crop_x, crop_y),
                                 "abstand_mm": abstand_mm,          # None = kein Linienpaar in diesem Bild
                                 "linien": messung.status,
+                                "art": messung.art,                # erkannte Probe: "schwarz auf weiss" / "weiss auf schwarz" / None
                                 "bestaetigt": messung.bestaetigt})
 
             # Vorschau mit den gefundenen Linien, aber nicht bei jedem Bild (spart Zeit und Daten)

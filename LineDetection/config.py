@@ -4,8 +4,14 @@
 # Alle Grössenangaben sind relativ zur Bildgrösse,
 # damit die Werte für kleine und grosse Bilder passen.
 
-# Thresholding
-MODE = "BLACK_ON_WHITE"
+# Kontrastart der Probe:
+# "BLACK_ON_WHITE"  helle Probe mit dunklen Strichen
+# "WHITE_ON_BLACK"  dunkle Probe mit hellen Strichen
+# "AUTO"            beides wird gesucht, das Paar mit den saubereren
+#                   Kanten und dem stärkeren Kontrast gilt. Kostet beim
+#                   Suchen etwa die doppelte Rechenzeit, beim Verfolgen
+#                   nichts (die Kontrastart des Paars ist dann bekannt).
+MODE = "AUTO"
 
 # Schwelle relativ zur mittleren Bildhelligkeit (Median):
 # Ein Pixel gilt als "schwarz", wenn sein hellster Farbkanal
@@ -13,7 +19,9 @@ MODE = "BLACK_ON_WHITE"
 # Es wird zuerst der erste (strengste) Faktor probiert. Wird damit
 # kein Linienpaar gefunden (z.B. glänzende, nur dunkelgraue
 # Markierungen), kommt der nächste an die Reihe.
-THRESHOLD_FACTORS = [0.30, 0.40, 0.50]
+# (0.20 zuerst: Bei hartem Seitenlicht hängt der Schlagschatten der
+# Probe mit 0.30 schon am Strich und verfälscht dessen Richtung.)
+THRESHOLD_FACTORS = [0.20, 0.30, 0.40, 0.50]
 
 # Ein Paar gilt erst, wenn dasselbe Paar auch mit einem um
 # CONFIRM_STEP lockereren oder strengeren Faktor gefunden wird
@@ -27,6 +35,18 @@ CONFIRM_TOLERANCE = 0.01
 # kleineren Schritt wiederholt (hilft bei glänzenden Markierungen).
 # Kostet nur Zeit, wenn die erste Kontrolle scheitert. 0 = aus.
 CONFIRM_SMALL_STEP = 0.05
+
+# Zweites Verfahren, falls mit THRESHOLD_FACTORS nichts gefunden wird
+# (schwacher Kontrast, Hintergrund so dunkel wie die Striche,
+# ungleichmässiges Licht): Jedes Pixel wird mit der Helligkeit seiner
+# direkten Umgebung verglichen statt mit dem ganzen Bild. Ein Pixel
+# gilt als Strich, wenn es dunkler ist als Faktor * Umgebung.
+# Leere Liste [] = aus.
+LOCAL_THRESHOLD_FACTORS = [0.50, 0.65, 0.80]
+
+# Grösse der "direkten Umgebung" (Anteil der Bildbreite). Muss deutlich
+# grösser sein als die Strichdicke.
+LOCAL_KERNEL_RATIO = 0.05
 
 # Bei einer gelockerten Schwelle muss eine Fläche mindestens diesen
 # Anteil wirklich schwarzer Pixel (strengste Schwelle) enthalten
@@ -48,6 +68,12 @@ MAX_COMPONENT_BOX_RATIO = 0.50
 # Linien ignorieren, die den Bildrand berühren
 # (abgeschnittene Linien, Spannbacken, dunkler Bildrand)
 IGNORE_BORDER_COMPONENTS = True
+
+# Gesperrte Bereiche: Linien, deren Mittelpunkt hier liegt, werden
+# ignoriert. Rechtecke als Anteile der Bildgrösse
+# (links, oben, rechts, unten), z.B. (0, 0, 0.33, 0.33) = Ecke oben
+# links. Der Webserver sperrt so die vier ArUco-Marker.
+IGNORE_REGIONS = []
 
 # Grösster Filter beim Abtrennen dünner Anhängsel an einer Linie
 # (Anteil der Bildbreite)
@@ -99,6 +125,19 @@ MAX_PAIR_SCORE = 1.0
 # Zugabe an beiden Bandenden für den Ausschnitt (Anteil der Länge)
 REFINE_END_MARGIN = 0.10
 
+# Helle Umgebung über und unter dem Band im Ausschnitt
+# (Anteil der Banddicke)
+REFINE_SURROUND_RATIO = 0.75
+
+# Grösste halbe Höhe des Messfensters an einer Bandkante (Anteil der
+# Banddicke). Muss unter 0.5 bleiben, sonst reicht das Fenster bis zur
+# anderen Kante.
+REFINE_MAX_REACH_RATIO = 0.45
+
+# So oft wird die Nachmessung wiederholt (2 = im zweiten Durchgang
+# liegt der Ausschnitt schon genau auf dem Band)
+REFINE_PASSES = 2
+
 # Glättung entlang des Bands (Anteil der Banddicke)
 REFINE_SMOOTH_RATIO = 0.33
 
@@ -118,12 +157,24 @@ REFINE_MIN_GOOD_RATIO = 0.50
 # (Anteil der Banddicke). Darüber bleibt es beim alten Ergebnis.
 REFINE_MAX_SHIFT_RATIO = 0.50
 
+# Die nachgemessene Banddicke darf höchstens so viel mal grösser sein
+# als die Dicke der Fläche aus dem Binärbild. Darüber bleibt es beim
+# alten Ergebnis.
+REFINE_MAX_THICKNESS_GROWTH = 3.0
+
 # Verfolgung von Bild zu Bild (process_frame, für Live-Bilder)
 
 # Suchfenster um die letzte Position der Linie: Zugabe auf allen
 # Seiten (Anteil der Linienlänge). Zuerst wird im kleinsten Fenster
 # gesucht; ist die Linie dort nicht, im nächstgrösseren.
 TRACK_SEARCH_RATIOS = [0.50, 1.00, 2.00]
+
+# Schwelle beim Verfolgen: Sie muss mindestens so weit über der
+# gemessenen Helligkeit des Bands liegen (0 = Band, 1 = Umgebung),
+# sonst wird sie für diese Linie angehoben. Hilft bei ungleichmässigem
+# Licht und glänzenden Markierungen. 0 = aus (dann gilt immer die
+# Schwelle, mit der das Paar gefunden wurde).
+TRACK_THRESHOLD_LEVEL = 0.15
 
 # Lücken entlang des Bands bis zu dieser Grösse werden beim
 # Verfolgen geschlossen (Anteil der Banddicke, 0 = aus)
