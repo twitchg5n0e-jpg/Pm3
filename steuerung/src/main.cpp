@@ -16,7 +16,8 @@
 // Bedienelemente am Pruefstand (hardware/bedienung):
 //   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist
 //   Schluesselschalter  aus -> kein Start; waehrend des Tests ausgeschaltet -> Test bricht ab
-//   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus
+//   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus,
+//                       blau = Kamera sieht die Probe (gruen + blau: der Taster Start startet den Test)
 //   Taster Start        startet den Test (wie der Befehl "start"). Auf dem Handy gibt es dafuer keinen Knopf.
 //   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt (nur wenn kein Test laeuft und kein Fehler ansteht)
 //
@@ -883,7 +884,14 @@ static void handfahrtBedienen() {
 static void ledsSetzen() {
     const bool rot = zustand == Zustand::FEHLER || bedienung::notAus();
     const bool gelb = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
-    bedienung::leds(!rot && !gelb && bedienung::freigabe(), gelb, rot);
+    // Blau = Kamera sieht die Probe. In KAMERA genau dann, wenn der Taster Start den Test starten wuerde (gleiche
+    // Bedingungen wie startPruefen). Im Test, solange der Linienabstand frisch ist: geht Blau aus, fehlt der Weg.
+    bool blau = false;
+    if (zustand == Zustand::KAMERA)
+        blau = eingabe.bestaetigt && eingabe.marker && eingabe.linien && werte.optikAktuell() && bedienung::freigabe();
+    else if (zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG)
+        blau = werte.optikAktuell();
+    bedienung::leds(!rot && !gelb && bedienung::freigabe(), gelb, rot, blau);
 }
 
 // =============================================================================
@@ -1045,7 +1053,7 @@ int main() {
             wechsle(Zustand::ENDE);
             ergebnisMelden();
         }
-        bedienung::leds(false, false, false);
+        bedienung::leds(false, false, false, false);
     } catch (const std::exception& e) {
         // z. B. /dev/gpiomem fehlt
         std::fprintf(stderr, "Fehler: %s\n", e.what());

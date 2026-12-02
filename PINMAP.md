@@ -22,9 +22,9 @@ Ansicht von oben auf die Stiftleiste, Pin 1 ist bei der SD-Karte.
 | ✅ Taster Up | 9 | **21** | **22** | 25 | ✅ LED rot |
 | ✅ Taster Down | 11 | **23** | **24** | 8 | ✅ LED grün |
 | GND | GND | **25** | **26** | 7 | ✅ LED gelb |
-| – (reserviert, ID_SD) | 0 | **27** | **28** | 1 | ⏳ LED blau (reserviert, ID_SC: besser anderen Pin) |
+| – (reserviert, ID_SD) | 0 | **27** | **28** | 1 | – (reserviert, ID_SC) |
 | ✅ DRV8434S SCLK | 5 | **29** | **30** | GND | GND |
-| ✅ DRV8434S SDI | 6 | **31** | **32** | 12 | – frei |
+| ✅ DRV8434S SDI | 6 | **31** | **32** | 12 | ✅ LED blau |
 | ✅ DRV8434S SDO | 13 | **33** | **34** | GND | GND |
 | ⚪ Not-Aus | 19 | **35** | **36** | 16 | – frei |
 | ✅ DRV8434S SCS | 26 | **37** | **38** | 20 | ✅ Endschalter oben |
@@ -77,7 +77,10 @@ GPIO → Vorwiderstand ca. 330 Ω → LED → GND. HIGH = leuchtet.
 | rot | 25 | 22 | Fehler oder Not-Aus |
 | grün | 8 | 24 | bereit |
 | gelb | 7 | 26 | Test läuft |
-| blau | 1 | 28 | im Schema, vom Programm noch nicht benutzt |
+| blau | 12 | 32 | Kamera sieht die Probe. Grün + Blau: der Taster Start startet den Test. Geht sie im Test aus, fehlt der Linienabstand |
+
+Im Papier-Schema ist die blaue LED an GPIO 1 (Pin 28) gezeichnet. Dieser Pin ist beim Pi reserviert,
+darum benutzt das Programm GPIO 12 (Pin 32). Im Schema nachziehen.
 
 ### Taster
 
@@ -101,5 +104,5 @@ GPIO 18 (Pin 12) und GPIO 19 (Pin 35) sind im Programm dafür vorbereitet, aber 
 
 ## Noch frei
 
-GPIO 12 (Pin 32), GPIO 16 (Pin 36), dazu GPIO 18 und 19, solange Schlüsselschalter und Not-Aus nicht am Pi hängen.
+GPIO 16 (Pin 36), dazu GPIO 18 und 19, solange Schlüsselschalter und Not-Aus nicht am Pi hängen.
 GPIO 2, 3 (I2C) und 14, 15 (UART) besser frei lassen.

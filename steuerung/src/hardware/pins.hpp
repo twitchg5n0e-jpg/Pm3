@@ -12,6 +12,7 @@
 //   GPIO  9 -> Pin 21   Taster Up   (Klemme von Hand nach oben)
 //   GPIO 10 -> Pin 19   Taster Start (Test starten)
 //   GPIO 11 -> Pin 23   Taster Down (Klemme von Hand nach unten)
+//   GPIO 12 -> Pin 32   LED blau
 //   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
 //   GPIO 17 -> Pin 11   DRV8434S STEP
 //   GPIO 20 -> Pin 38   Endschalter oben  (im Code "rechts")
@@ -23,8 +24,8 @@
 //   GPIO 26 -> Pin 37   DRV8434S SCS  (SPI Chip Select)
 //   GPIO 27 -> Pin 13   DRV8434S DIR
 //
-// Im Schema vorgesehen, vom Programm noch nicht benutzt:
-//   GPIO  1 -> Pin 28   LED blau (Achtung: ID_SC, vom Pi fuer HAT-EEPROMs reserviert -> besser anderen Pin)
+// Abweichung vom Schema: Die blaue LED ist dort an GPIO 1 (Pin 28) gezeichnet. GPIO 1 ist ID_SC und vom Pi
+// fuer HAT-EEPROMs reserviert, darum hier GPIO 12 (Pin 32).
 //
 // Schluesselschalter und Not-Aus haengen laut Schema in der Speisung (24 V bzw. 230 V), nicht an einem GPIO.
 
@@ -71,7 +72,7 @@ constexpr unsigned PIN_ENDSCHALTER_RECHTS = 20;  // END-oben:  wird erreicht, we
 constexpr unsigned PIN_ENDSCHALTER_LINKS  = 21;  // END-unten: wird erreicht, wenn der Motor links dreht
 
 // ---------------------------------------------------------------------------------------------
-// Bedienelemente: 3 LEDs, Schluesselschalter, Not-Aus
+// Bedienelemente: 4 LEDs, Schluesselschalter, Not-Aus
 // ---------------------------------------------------------------------------------------------
 
 // LEDs: GPIO -> Vorwiderstand (z. B. 330 Ohm) -> LED -> GND. HIGH = leuchtet.
@@ -79,6 +80,7 @@ constexpr unsigned PIN_ENDSCHALTER_LINKS  = 21;  // END-unten: wird erreicht, we
 constexpr unsigned PIN_LED_GRUEN = 8;   // bereit (Schluessel ein, kein Test, kein Fehler)
 constexpr unsigned PIN_LED_GELB  = 7;   // Test laeuft
 constexpr unsigned PIN_LED_ROT   = 25;  // Fehler oder Not-Aus
+constexpr unsigned PIN_LED_BLAU  = 12;  // Kamera sieht die Probe (Marker im Bild, Linienpaar wird verfolgt)
 
 // Schluesselschalter: Schliesser zwischen GPIO und GND, interner Pull-up. "ein" = LOW.
 // Ohne Freigabe startet kein Test; wird er waehrend des Tests ausgeschaltet, bricht der Test ab.

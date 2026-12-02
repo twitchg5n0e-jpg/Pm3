@@ -1,11 +1,11 @@
 #pragma once
 
-// Bedienelemente am Pruefstand: 3 LEDs, Taster Start/Up/Down, Schluesselschalter und Not-Aus-Taster.
+// Bedienelemente am Pruefstand: 4 LEDs, Taster Start/Up/Down, Schluesselschalter und Not-Aus-Taster.
 // Pins und Verdrahtung stehen in hardware/pins.hpp.
 //
 //   bedienung::einrichten();
 //   if (bedienung::notAus()) motor::stop();
-//   bedienung::leds(true, false, false);   // nur Gruen
+//   bedienung::leds(true, false, false, false);   // nur Gruen
 //
 // WICHTIG: Der Not-Aus muss die Motorspannung zusaetzlich direkt in der Hardware trennen (zweiter Kontakt
 // des Tasters). Die Abfrage hier ist nur dazu da, dass das Programm es merkt und den Test abbricht.
@@ -31,6 +31,6 @@ char handfahrt();
 bool startGedrueckt();
 
 // LEDs schalten (true = leuchtet)
-void leds(bool gruen, bool gelb, bool rot);
+void leds(bool gruen, bool gelb, bool rot, bool blau);
 
 }  // namespace bedienung

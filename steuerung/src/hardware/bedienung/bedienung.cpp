@@ -56,6 +56,7 @@ void einrichten() {
     gpio::ausgang(pins::PIN_LED_GRUEN, false);
     gpio::ausgang(pins::PIN_LED_GELB, false);
     gpio::ausgang(pins::PIN_LED_ROT, false);
+    gpio::ausgang(pins::PIN_LED_BLAU, false);
     notAusEingang.einrichten();
     schluesselEingang.einrichten();
     tasterUp.einrichten();
@@ -90,10 +91,11 @@ bool startGedrueckt() {
     return gedrueckt;
 }
 
-void leds(bool gruen, bool gelb, bool rot) {
+void leds(bool gruen, bool gelb, bool rot, bool blau) {
     gpio::schreiben(pins::PIN_LED_GRUEN, gruen);
     gpio::schreiben(pins::PIN_LED_GELB, gelb);
     gpio::schreiben(pins::PIN_LED_ROT, rot);
+    gpio::schreiben(pins::PIN_LED_BLAU, blau);
 }
 
 }  // namespace bedienung

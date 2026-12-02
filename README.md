@@ -29,7 +29,7 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | `steuerung/` | **C++-Hauptprogramm**: Zustandsmaschine, Motor, Endschalter, Wägezelle, CSV in `daten/messungen/` |
 | `steuerung/src/hardware/pins.hpp` | alle Pins und Hardware-Werte an einem Ort |
 | `PINMAP.md` | Belegung der Stiftleiste des Pi als Tabelle |
-| `steuerung/src/hardware/bedienung/` | 3 LEDs (grün = bereit, gelb = Test läuft, rot = Fehler/Not-Aus), Taster Start (Test starten), Taster Up/Down (Klemme von Hand fahren), Schlüsselschalter (ohne Freigabe kein Start), Not-Aus (→ FEHLER) |
+| `steuerung/src/hardware/bedienung/` | 4 LEDs (grün = bereit, gelb = Test läuft, rot = Fehler/Not-Aus, blau = Kamera sieht die Probe), Taster Start (Test starten), Taster Up/Down (Klemme von Hand fahren), Schlüsselschalter (ohne Freigabe kein Start), Not-Aus (→ FEHLER) |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |
 | `webserver/kamera.py` | 4 ArUco-Marker finden, Bild entzerren (fester Massstab 10 px/mm) |
 | `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`) |
