@@ -11,6 +11,8 @@ find_package(Threads REQUIRED)
 
 add_executable(pruefstand
   src/main.cpp
+  src/auswertung/kennwerte.cpp
+  src/auswertung/protokoll.cpp
   src/hardware/gpio/gpio.cpp
   src/hardware/bedienung/bedienung.cpp
   src/hardware/motor/motor.cpp

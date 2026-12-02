@@ -27,6 +27,9 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | Ordner | Inhalt |
 | --- | --- |
 | `steuerung/` | **C++-Hauptprogramm**: Zustandsmaschine, Motor, Endschalter, Wägezelle, CSV in `daten/messungen/` |
+| `steuerung/src/main.cpp` | nur noch die Zustandsmaschine: Befehle, Ablauf des Tests, Meldungen |
+| `steuerung/src/pruefung/daten.hpp` | Einstellungen (Grenzwerte, Standardwerte) und Datentypen: Probe, Messpunkt, Test |
+| `steuerung/src/auswertung/` | `kennwerte.cpp`: E-Modul, Rp0.2, Bruch berechnen · `protokoll.cpp`: CSV schreiben |
 | `steuerung/src/hardware/pins.hpp` | alle Pins und Hardware-Werte an einem Ort |
 | `PINMAP.md` | Belegung der Stiftleiste des Pi als Tabelle |
 | `steuerung/src/hardware/bedienung/` | 4 LEDs (grün = bereit, gelb = Test läuft, rot = Fehler/Not-Aus, blau = Kamera sieht die Probe), Taster Start (Test starten), Taster Up/Down (Klemme von Hand fahren), Schlüsselschalter (ohne Freigabe kein Start), Not-Aus (→ FEHLER) |

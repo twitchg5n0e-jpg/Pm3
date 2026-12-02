@@ -1,4 +1,4 @@
-"""Diagramme eines Tests als PDF, aus der CSV in daten/messungen/ (die schreibt C++, siehe protokoll in main.cpp).
+"""Diagramme eines Tests als PDF, aus der CSV in daten/messungen/ (die schreibt C++, siehe steuerung/src/auswertung/protokoll.cpp).
 
 Seite 1: Spannung–Dehnung mit E-Modul-Gerade, Rp0.2, Rm und Bruch, daneben die Kennwerte
 Seite 2: die übrigen Diagramme (Kraft–Weg, Kraft–Zeit, Dehnung–Zeit, Spannung–Zeit)
