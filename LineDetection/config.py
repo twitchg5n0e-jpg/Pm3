@@ -65,6 +65,16 @@ CONFIRM_SMALL_STEP = 0.0
 # Zufallstreffer sortiert die Kontrolle (CONFIRM_STEP) aus.
 LOCAL_THRESHOLD_FACTORS = [0.60, 0.75, 0.90]
 
+# Bildgrösse in Pixel, auf die sich alle *_RATIO-Werte unten beziehen
+# (Anteil der Bildbreite, -fläche, -diagonale). None = das Bild selbst.
+# Der Webserver setzt 900: Die Werte stammen aus entzerrten Bildern mit
+# 900 x 900 Pixeln (10 Pixel pro mm). Schneidet kamera.py nur einen
+# schmalen Streifen zwischen den Markern aus (300 Pixel breit), bleiben
+# die Striche gleich gross. Ohne diese Angabe würden Filter und Grenzen
+# mit dem Streifen um zwei Drittel kleiner, und die Erkennung fand in
+# den Trainingsbildern nur noch 106 statt 238 von 258 Paaren.
+REFERENCE_SIZE = None
+
 # Grösse der "direkten Umgebung" (Anteil der Bildbreite). Muss deutlich
 # grösser sein als die Strichdicke, aber kleiner als die Probenbreite:
 # Sonst zählt eine dunklere Probe vor hellem Hintergrund selbst als
@@ -106,7 +116,8 @@ IGNORE_BORDER_COMPONENTS = True
 # Gesperrte Bereiche: Linien, deren Mittelpunkt hier liegt, werden
 # ignoriert. Rechtecke als Anteile der Bildgrösse
 # (links, oben, rechts, unten), z.B. (0, 0, 0.33, 0.33) = Ecke oben
-# links. Der Webserver sperrt so die vier ArUco-Marker.
+# links. Der Webserver sperrt so die ArUco-Marker, soweit sie im
+# entzerrten Bild liegen.
 IGNORE_REGIONS = []
 
 # Grösster Filter beim Abtrennen dünner Anhängsel an einer Linie

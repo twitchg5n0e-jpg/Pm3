@@ -31,12 +31,28 @@ _config.PRINT_DETAILS = False                       # sonst Dutzende Zeilen pro 
 _config.SHOW_INTERMEDIATE_IMAGES = False            # keine eigenen Fenster (die macht server.py)
 _config.MM_PER_PIXEL = 1 / kamera.PIXEL_PRO_MM      # Massstab des entzerrten Bildes
 _config.MODE = "AUTO"                               # beide Arten suchen, bis das Handy die Farbe meldet
+# Filter und Grenzen der Erkennung wie im ganzen Marker-Quadrat (900 Pixel), auch wenn kamera.py nur einen
+# schmalen Ausschnitt liefert: der Massstab ist derselbe (siehe REFERENCE_SIZE in LineDetection/config.py)
+_config.REFERENCE_SIZE = kamera.ZIEL_GROESSE
 
-# In den vier Ecken des entzerrten Bildes liegen die ArUco-Marker. Ihr schwarz-weisses Muster enthält
-# längliche Felder, die wie ein Linienpaar aussehen können: dort keine Linien suchen.
-_ECKE = kamera.ARUCO_GROESSE_MM / kamera.AUSSEN_MM  # Anteil der Bildbreite, den ein Marker belegt
-_config.IGNORE_REGIONS = [(0, 0, _ECKE, _ECKE), (1 - _ECKE, 0, 1, _ECKE),
-                          (0, 1 - _ECKE, _ECKE, 1), (1 - _ECKE, 1 - _ECKE, 1, 1)]
+
+def _marker_bereiche():
+    """Wo im entzerrten Bild ArUco-Marker liegen, als Anteile wie config.IGNORE_REGIONS. Ihr schwarz-weisses
+    Muster enthält längliche Felder, die wie ein Linienpaar aussehen können: dort keine Linien suchen.
+    Der Ausschnitt aus kamera.py liegt nur zwischen den Markern, die Liste ist dann leer."""
+    g, a = kamera.ARUCO_GROESSE_MM, kamera.AUSSEN_MM
+    bereiche = []
+    for x, y in ((0, 0), (a - g, 0), (0, a - g), (a - g, a - g)):      # linke obere Ecke jedes Markers (mm)
+        links = max(0.0, (x - kamera.AUSSCHNITT_X0_MM) / kamera.AUSSCHNITT_B_MM)
+        rechts = min(1.0, (x + g - kamera.AUSSCHNITT_X0_MM) / kamera.AUSSCHNITT_B_MM)
+        oben = max(0.0, (y - kamera.AUSSCHNITT_Y0_MM) / kamera.HOEHE_MM)
+        unten = min(1.0, (y + g - kamera.AUSSCHNITT_Y0_MM) / kamera.HOEHE_MM)
+        if links < rechts and oben < unten:
+            bereiche.append((links, oben, rechts, unten))
+    return bereiche
+
+
+_config.IGNORE_REGIONS = _marker_bereiche()
 
 # Farbe der Probe (Handy: "Farbe der Probe", Befehl "set farbe"). Auf einer schwarzen Probe sind die Striche
 # hell, auf einer weissen dunkel. Ist die Farbe bekannt, wird nur diese Art gesucht: halb so viel Rechenzeit

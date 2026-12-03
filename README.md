@@ -89,7 +89,7 @@ Handy (web/index.html)
 
 - Erlaubt sind **helle Proben mit dunklen Strichen** und **dunkle Proben mit hellen Strichen**. Am Handy wird die **Farbe der Probe** gewählt (Schwarz = helle Striche, Weiss = dunkle Striche); der Webserver gibt sie an die Linienerkennung weiter, und die sucht nur diese Art. Das braucht halb so viel Rechenzeit und findet weniger falsche Paare. Ist die Farbe falsch gewählt, wird meist gar kein Paar gefunden: das Handy meldet dann «Farbe der Probe, Licht und Kamera prüfen». Ohne Angabe (z. B. `LineDetection/` allein mit Testbildern) findet die Erkennung es selbst heraus (`MODE = "AUTO"` in `LineDetection/config.py`).
 - Die Striche müssen sich deutlich von der Probe abheben (mindestens etwa 30 % dunkler bzw. heller), gerade und gleich dick sein. Farbige Striche zählen nur, wenn sie in allen Farbkanälen dunkel (bzw. hell) sind: Schwarz/Weiss ist am sichersten.
-- In den vier Marker-Feldern des entzerrten Bildes wird nicht nach Linien gesucht.
+- Das entzerrte Bild ist ein Streifen zwischen den Markern (30 × 150 mm, `HOEHE_MM` in `webserver/kamera.py`), darin liegen keine Marker. Lägen Marker im Bild, würde dort nicht nach Linien gesucht. Die Erkennung rechnet ihre Filter immer wie im ganzen Marker-Quadrat (900 Pixel, `REFERENCE_SIZE`), denn die Striche bleiben gleich gross, egal wie schmal der Ausschnitt ist.
 
 ## Ohne Prüfstand testen
 

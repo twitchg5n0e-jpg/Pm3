@@ -147,12 +147,14 @@ GEWICHTE = ["ANGLE_WEIGHT", "LENGTH_WEIGHT", "THICKNESS_WEIGHT", "OVERLAP_WEIGHT
 # Werte aus config.py, wie sie beim Start sind (das Training aendert nur Kopien davon)
 STANDARD = {name: getattr(config, name) for name in dir(config) if name.isupper()}
 
-# Wie im Webserver (webserver/linienmessung.py): Marker-Ecken gesperrt. Die Kontrastart kommt pro Bild aus der
-# Farbe der Probe (_bild_bewerten).
+# Wie im Webserver (webserver/linienmessung.py), nur zeigen die Trainingsbilder das ganze Marker-Quadrat: darum
+# die Marker-Ecken gesperrt (im Ausschnitt des Webservers liegt kein Marker). Die Kontrastart kommt pro Bild aus
+# der Farbe der Probe (_bild_bewerten).
 _ECKE = kamera.ARUCO_GROESSE_MM / kamera.AUSSEN_MM
 LIVE = {
     "PRINT_DETAILS": False,
     "MM_PER_PIXEL": 1 / PX,
+    "REFERENCE_SIZE": GROESSE,
     "IGNORE_REGIONS": [(0, 0, _ECKE, _ECKE), (1 - _ECKE, 0, 1, _ECKE),
                        (0, 1 - _ECKE, _ECKE, 1), (1 - _ECKE, 1 - _ECKE, 1, 1)],
 }

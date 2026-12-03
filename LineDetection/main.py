@@ -163,6 +163,21 @@ def to_dark_gray(image, mode=None):
 
 
 
+def reference_size(height, width):
+    """
+    Höhe und Breite, auf die sich die *_RATIO-Werte in config.py
+    beziehen: normalerweise das Bild selbst, mit config.REFERENCE_SIZE
+    diese feste Grösse (Bild mit festem Massstab, das aber nur ein
+    schmaler Ausschnitt sein kann, siehe config.py).
+    """
+
+    if config.REFERENCE_SIZE:
+        return config.REFERENCE_SIZE, config.REFERENCE_SIZE
+
+    return height, width
+
+
+
 def clean_binary(binary, image_width):
     """
     Entfernt kleine Störungen aus einem Binärbild und schliesst
@@ -279,15 +294,18 @@ def preprocess(image, threshold_factor=None, mode=None, method="global",
 
     gray = cache["gray"]
 
+    # Breite, nach der sich die Filter richten (siehe reference_size)
+    filter_width = reference_size(*image.shape[:2])[1]
+
     if method == "local":
 
         if cache.get("background") is None:
-            cache["background"] = local_background(gray, image.shape[1])
+            cache["background"] = local_background(gray, filter_width)
 
         return local_binary(
             gray,
             threshold_factor,
-            image.shape[1],
+            filter_width,
             cache["background"]
         )
 
@@ -306,7 +324,7 @@ def preprocess(image, threshold_factor=None, mode=None, method="global",
         cv2.THRESH_BINARY_INV
     )
 
-    return clean_binary(binary, image.shape[1])
+    return clean_binary(binary, filter_width)
 
 
 
@@ -552,12 +570,14 @@ def detect_lines(binary, core=None):
 
     height, width = binary.shape
 
-    # Grenzwerte in Pixel für diese Bildgrösse
-    min_area = config.MIN_COMPONENT_AREA_RATIO * height * width
-    min_length = config.MIN_LINE_LENGTH_RATIO * np.hypot(height, width)
-    max_area = config.MAX_COMPONENT_AREA_RATIO * height * width
-    max_box_area = config.MAX_COMPONENT_BOX_RATIO * height * width
-    max_thin_size = max(3, int(config.MAX_THIN_PART_RATIO * width))
+    # Grenzwerte in Pixel für diese Bildgrösse (bzw. config.REFERENCE_SIZE).
+    # Rand und gesperrte Bereiche unten gelten dagegen für das Bild selbst.
+    ref_height, ref_width = reference_size(height, width)
+    min_area = config.MIN_COMPONENT_AREA_RATIO * ref_height * ref_width
+    min_length = config.MIN_LINE_LENGTH_RATIO * np.hypot(ref_height, ref_width)
+    max_area = config.MAX_COMPONENT_AREA_RATIO * ref_height * ref_width
+    max_box_area = config.MAX_COMPONENT_BOX_RATIO * ref_height * ref_width
+    max_thin_size = max(3, int(config.MAX_THIN_PART_RATIO * ref_width))
 
     candidates = []
 
@@ -1799,6 +1819,9 @@ def track_line(image, line, brightness, search_ratio):
 
     height, width = image.shape[:2]
 
+    # Filter wie beim Finden des Paars (siehe reference_size)
+    filter_width = reference_size(height, width)[1]
+
     # Suchfenster: Rechteck um die Fläche der Linie im letzten Bild
     # plus Zugabe auf allen Seiten
     box_left, box_top, box_right, box_bottom = line["box"]
@@ -1823,7 +1846,7 @@ def track_line(image, line, brightness, search_ratio):
 
         # Paar wurde im Vergleich mit der direkten Umgebung gefunden:
         # genau so weitersuchen (unabhängig von der Bildhelligkeit)
-        binary = local_binary(gray, line["factor"], width)
+        binary = local_binary(gray, line["factor"], filter_width)
 
     else:
 
@@ -1836,7 +1859,7 @@ def track_line(image, line, brightness, search_ratio):
             cv2.THRESH_BINARY_INV
         )
 
-        binary = clean_binary(binary, width)
+        binary = clean_binary(binary, filter_width)
 
     # Lücken im Band schliessen (z.B. Glanzstellen), damit das Band
     # nicht in Bruchstücke zerfällt. Geschlossen wird nur ENTLANG des
@@ -1872,7 +1895,7 @@ def track_line(image, line, brightness, search_ratio):
         )
     )
 
-    max_thin_size = max(3, int(config.MAX_THIN_PART_RATIO * width))
+    max_thin_size = max(3, int(config.MAX_THIN_PART_RATIO * filter_width))
 
     best_line = None
     best_distance = float("inf")
