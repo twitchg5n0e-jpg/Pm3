@@ -18,10 +18,6 @@
 //     (so zaehlt das Spiel in den Klemmen nicht als Dehnung)
 //   - Messlaenge L0 = Abstand der zwei Linien bei Vorkraft (wie bei einem Video-Extensometer).
 //     Dehnung = Weg / L0. Nur ohne Kamerawert wird die eingegebene Probenlaenge genommen.
-//   - E-Modul: Regressionsgerade zwischen 0.05 % und 0.25 % Dehnung. Dafuer kann langsamer gefahren
-//     werden (ISO 527: 1 mm/min), danach schaltet der Motor auf die Pruefgeschwindigkeit um
-//   - Zugfestigkeit (Rm) und Dehnung bei Hoechstkraft, Bruchspannung und Bruchdehnung (A),
-//     Dehngrenze Rp0.2 (Parallele zur E-Modul-Geraden, 0.2 % verschoben)
 //
 // Die Schleife in main() macht immer wieder dasselbe:
 //   1. Kraft und Ausdehnung neu lesen
@@ -538,11 +534,22 @@ static void testStarten() {
     test = Test{};
     test.vorkraftErreicht = parameter.vorkraft <= 0;
     test.messlaenge = messlaengeJetzt();  // ohne Vorkraft gilt der Abstand beim Start
+    
 
     // CSV-Datei anlegen. Eine alte Messung mit demselben Namen wird nie ueberschrieben:
     // dann heisst die neue name_2.csv, name_3.csv, ...
     // Mit error_code: Ein Fehler (z. B. keine Schreibrechte) beendet so nicht das ganze Programm, sondern der Test
     // laeuft ohne CSV (Meldung unten).
+
+    if (test.csv.is_open()) {
+        // Dateiname ohne Ordner und ohne .csv, z.B. "TPU_01"
+        const std::string name = std::filesystem::path(test.csvDatei).stem().string();
+        test.csv << "L;B;T;Name\n"
+                 << test.messlaenge << ';' << probe.breite << ';' << probe.dicke << ';' << name << '\n'
+                 << ";;;\n"
+                 << ";;;" << std::endl;   // endl = sofort auf die Karte
+    }
+
     std::error_code fehler;
     std::filesystem::create_directories(einstellung::ORDNER_MESSUNGEN, fehler);
     std::string name = probe.name;
@@ -592,6 +599,13 @@ static bool vorlauf() {
     if (werte.kleinereKraft() < parameter.vorkraft) return false;
     test.vorkraftErreicht = true;
     test.messlaenge = messlaengeJetzt();
+    if (test.csv.is_open()) {
+        const std::string name = std::filesystem::path(test.csvDatei).stem().string();
+        test.csv << "L;B;T;Name\n"
+                 << test.messlaenge << ';' << probe.breite << ';' << probe.dicke << ';' << name << '\n'
+                 << ";;;\n"
+                 << ";;;" << std::endl;
+    }
     test.start = test.naechsteMessung = Uhr::now();  // Zeit 0 = Vorkraft erreicht
     char text[80];
     std::snprintf(text, sizeof text, "Vorkraft %.2f N erreicht, Messlaenge L0 = %.3f mm", parameter.vorkraft,
@@ -622,8 +636,7 @@ static Messpunkt messdatenSpeichern() {
     // std::endl schreibt sofort auf die Karte (sonst bleiben einige hundert Punkte im Puffer und sind bei
     // einem Absturz, Stromausfall oder kill weg). Bei hoechstens 50 Punkten pro Sekunde kein Problem.
     if (test.csv.is_open())
-        test.csv << p.zeit << ';' << p.weg << ';' << p.kraft << ';' << p.dehnung << ';' << p.spannung << std::endl;
-    return p;
+        test.csv << test.reihe.size() << ';' << p.zeit * 1000 << ';' << p.weg << ';' << p.kraft << std::endl;    return p;
 }
 
 // PRUEFUNG: Nach dem E-Modul-Bereich von der langsamen E-Modul-Geschwindigkeit auf die Pruefgeschwindigkeit
