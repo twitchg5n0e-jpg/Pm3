@@ -231,8 +231,6 @@
     <div class="wert"><span>Max. Kraft (N)</span><b id="maxKraft">–</b></div>
     <div class="wert"><span>Dehnung bei Fmax (%)</span><b id="dehnungFmax">–</b></div>
     <div class="wert"><span>Bruchdehnung (%)</span><b id="bruchDehnung">–</b></div>
-    <div class="wert"><span>E-Modul (MPa)</span><b id="eModul">–</b></div>
-    <div class="wert"><span>Rp0.2 (MPa)</span><b id="rp02">–</b></div>
     <div class="wert"><span>Messpunkte</span><b id="anzahl">–</b></div>
   </div>
   <div id="ergebnis"></div>
@@ -444,8 +442,6 @@ function zeigeKennwerte() {
   $('maxKraft').textContent = (k ? k.fmax_n : max.kraft).toFixed(1);
   $('dehnungFmax').textContent = k ? k.dehnung_fmax_prozent.toFixed(2) : '–';
   $('bruchDehnung').textContent = k ? (k.bruch ? k.bruchdehnung_prozent.toFixed(2) : 'kein Bruch') : '–';
-  $('eModul').textContent = k ? zahl(k.e_modul_mpa, 0) : '–';
-  $('rp02').textContent = k ? zahl(k.rp02_mpa, 2) : '–';
   $('anzahl').textContent = k ? k.punkte : messwerte.length;
 }
 

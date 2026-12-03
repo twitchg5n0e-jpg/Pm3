@@ -99,7 +99,6 @@ constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die 
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
 constexpr double UEBERLAST_N = 1000;              // mehr Kraft -> Fehler
-constexpr double E_MODUL_VON_PROZENT = 0.05;      // E-Modul wird zwischen 0.05 % ...
 constexpr double E_MODUL_BIS_PROZENT = 0.25;      // ... und 0.25 % Dehnung berechnet
 constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den 0.25 % Dehnung
                                                   // der Probenlaenge braucht, immer noch keine 0.25 %, wird trotzdem
@@ -108,7 +107,6 @@ constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so vi
 constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 50 % der Hoechstkraft ...
 constexpr double BRUCH_MIN_KRAFT_N = 10;          // ... aber erst, wenn die Hoechstkraft mindestens so gross war
                                                   // (sonst waere Rauschen am Anfang schon ein "Bruch")
-constexpr double RP_VERSATZ_PROZENT = 0.2;        // Dehngrenze Rp0.2: 0.2 % plastische Dehnung
 constexpr int KAMERA_AUSFALL_ABBRUCH_MS = 3000;   // so lange kein Linienabstand in der Pruefung -> Test abbrechen
 constexpr double VORLAUF_MAX_WEG_MM = 5;          // Vorkraft nach so viel Motorweg nicht erreicht -> Test abbrechen
                                                   // (Probe rutscht, Klemme offen, Waegezelle falsch kalibriert)
@@ -209,10 +207,9 @@ struct Test {
     bool bruch = false;                                                // Test endete mit Bruch
     bool schnell = false;                                              // schon auf Pruefgeschwindigkeit umgeschaltet
     double messlaenge = 0;                                             // L0 in mm (Linienabstand bei Vorkraft)
-    double maxKraft = 0, maxSpannung = 0, maxDehnung = 0, eModul = 0;  // Ergebnis
+    double maxKraft = 0, maxSpannung = 0, maxDehnung = 0;  // Ergebnis
     double dehnungBeiMaxKraft = 0;                                     // Dehnung bei Hoechstkraft (%)
-    double bruchSpannung = 0, bruchDehnung = 0;                        // letzter Punkt vor dem Bruch
-    double rp02 = 0;                                                   // Dehngrenze Rp0.2 (MPa), 0 = nicht bestimmbar
+    double bruchSpannung = 0, bruchDehnung = 0;                        // letzter Punkt vor dem Bruch                                                 // Dehngrenze Rp0.2 (MPa), 0 = nicht bestimmbar
     bool fmaxOhneKamera = false, bruchOhneKamera = false;              // Fmax bzw. Bruch kam, als die Kamera fehlte:
                                                                        // die Dehnung dazu ist nur der letzte Wert davor
     std::string grund;                                                 // warum der Test aufgehoert hat
@@ -361,9 +358,7 @@ static void ergebnisMelden() {
     if (test.bruch) std::snprintf(teil, sizeof teil, " · Bruch bei %.2f %% (%.2f MPa)", test.bruchDehnung, test.bruchSpannung);
     else std::snprintf(teil, sizeof teil, " · kein Bruch");
     text += teil;
-    if (test.eModul > 0) std::snprintf(teil, sizeof teil, " · E %.0f MPa", test.eModul);
-    else std::snprintf(teil, sizeof teil, " · E nicht bestimmbar");
-    text += teil;
+    
     if (test.rp02 > 0) {
         std::snprintf(teil, sizeof teil, " · Rp0.2 %.2f MPa", test.rp02);
         text += teil;
@@ -377,9 +372,9 @@ static void ergebnisMelden() {
     std::snprintf(json, sizeof json,
                   "{\"kennwerte\": {\"fmax_n\": %.3f, \"rm_mpa\": %.3f, \"dehnung_fmax_prozent\": %.4f, "
                   "\"bruch\": %s, \"bruchspannung_mpa\": %.3f, \"bruchdehnung_prozent\": %.4f, "
-                  "\"e_modul_mpa\": %.1f, \"rp02_mpa\": %.3f, \"punkte\": %zu}}",
+                  "\"punkte\": %zu}}",
                   test.maxKraft, test.maxSpannung, test.dehnungBeiMaxKraft, test.bruch ? "true" : "false",
-                  test.bruchSpannung, test.bruchDehnung, test.eModul, test.rp02, test.reihe.size());
+                  test.bruchSpannung, test.bruchDehnung, test.reihe.size());
     befehlsserver::senden(json);
 }
 
@@ -568,10 +563,6 @@ static void testStarten() {
     const std::time_t jetzt = std::time(nullptr);
     std::strftime(datum, sizeof datum, "%Y-%m-%d %H:%M:%S", std::localtime(&jetzt));
     test.datum = datum;
-    // Waehrend des Tests nur die Messpunkte (falls das Programm abstuerzt, sind sie gesichert).
-    // Am Ende schreibt protokollSchreiben() die ganze Datei schoen neu.
-    test.csv << "Messung laeuft (Datei wird am Ende neu geschrieben);" << datum << std::endl;   // endl = sofort schreiben
-
     test.start = test.naechsteMessung = Uhr::now();
 }
 
@@ -717,220 +708,15 @@ static void testStoppen(const std::string& grund) {
     wechsle(Zustand::AUSWERTEN);
 }
 
-// Steigung der Regressionsgeraden y ueber x. 0 = zu wenig Punkte.
-static double steigung(const std::vector<double>& x, const std::vector<double>& y) {
-    const double n = static_cast<double>(x.size());
-    double sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for (std::size_t i = 0; i < x.size(); ++i) { sx += x[i]; sy += y[i]; sxx += x[i] * x[i]; sxy += x[i] * y[i]; }
-    const double nenner = n * sxx - sx * sx;
-    return (n >= 2 && nenner > 1e-18) ? (n * sxy - sx * sy) / nenner : 0;
-}
 
-// AUSWERTEN: Kennwerte berechnen.
-// E-Modul im Bereich 0.05 ... 0.25 % Dehnung. Die Dehnung aus der Kamera rauscht viel staerker als die Kraft.
-// Eine Regression Spannung ueber Dehnung wird damit zu flach, und schon die Auswahl der Punkte nach der
-// verrauschten Dehnung verfaelscht das Ergebnis. Darum:
-//   1. Punkte nach der geglaetteten Dehnung (Mittel ueber 5 Punkte) auswaehlen
-//   2. Spannung und Dehnung je ueber der Zeit (die nicht rauscht) als Gerade anpassen
-//   3. E = (Spannung pro Sekunde) / (Dehnung pro Sekunde)
-// Das setzt voraus, dass der Motor im Bereich gleichmaessig faehrt (ist so, auch mit E-Modul-Geschwindigkeit).
-static void kennwerteBerechnen() {
-    const auto& r = test.reihe;
-    // Geglaettete Dehnung (%): Mittel ueber den Punkt und je 2 Nachbarn
-    std::vector<double> glatt(r.size());
-    for (std::size_t i = 0; i < r.size(); ++i) {
-        const std::size_t von = i >= 2 ? i - 2 : 0, bis = std::min(r.size(), i + 3);
-        for (std::size_t j = von; j < bis; ++j) glatt[i] += r[j].dehnung;
-        glatt[i] /= static_cast<double>(bis - von);
-    }
 
-    // Zeitfenster: vom ersten Punkt, dessen geglaettete Dehnung E_MODUL_VON erreicht, bis zum letzten mit hoechstens
-    // E_MODUL_BIS. Alle Punkte dazwischen zaehlen, auch wenn einer wegen des Rauschens ausserhalb liegt. Wuerde man
-    // jeden Punkt einzeln nach der verrauschten Dehnung auswaehlen, fielen genau die Ausreisser weg: die Dehnung pro
-    // Sekunde wird zu klein und E zu gross (Simulation mit 15 um Kamerarauschen: +34 % statt +10 %).
-    std::size_t von = 0;
-    while (von < r.size() && glatt[von] < einstellung::E_MODUL_VON_PROZENT) ++von;
-    std::size_t bis = von;  // eins nach dem letzten Punkt im Fenster
-    for (std::size_t i = von; i < r.size() && glatt[i] <= 2 * einstellung::E_MODUL_BIS_PROZENT; ++i)
-        if (glatt[i] <= einstellung::E_MODUL_BIS_PROZENT) bis = i + 1;
-
-    std::vector<double> zeit, spannung, dehnung;
-    for (std::size_t i = von; i < bis; ++i) {
-        zeit.push_back(r[i].zeit);
-        spannung.push_back(r[i].spannung);
-        dehnung.push_back(r[i].dehnung / 100);
-    }
-    const double spannungProS = steigung(zeit, spannung), dehnungProS = steigung(zeit, dehnung);
-    test.eModul = (zeit.size() >= 5 && dehnungProS > 0) ? spannungProS / dehnungProS : 0;  // 0 = zu wenig Punkte
-
-    // Fmax, Rm und die Dehnung bei Fmax sind schon bekannt (kraftPruefen() bei jedem Kraftwert)
-
-    // Bruch: letzter Punkt, der noch ueber der Bruchschwelle lag (der Punkt danach ist schon der Abfall)
-    if (test.bruch) {
-        for (auto p = test.reihe.rbegin(); p != test.reihe.rend(); ++p)
-            if (p->kraft >= test.maxKraft * einstellung::BRUCH_KRAFT_ANTEIL) {
-                test.bruchSpannung = p->spannung;
-                test.bruchDehnung = p->dehnung;
-                break;
-            }
-    }
-
-    // Rp0.2: wo die Kurve die um 0.2 % verschobene E-Modul-Gerade schneidet (linear interpoliert).
-    // Mit der geglaetteten Dehnung, sonst schneidet schon ein Ausreisser der Kamera die Gerade zu frueh.
-    // Nur bis zum Punkt mit der hoechsten Kraft: Bei einer sproeden Probe kommt danach schon der Bruch, und der
-    // Abfall der Kraft schnitte die Gerade auch (Rp0.2 waere ein Wert mitten im Bruch statt "nicht bestimmbar").
-    if (test.eModul > 0) {
-        const auto hoechster = std::max_element(r.begin(), r.end(),
-                                                [](const Messpunkt& a, const Messpunkt& b) { return a.kraft < b.kraft; });
-        const std::size_t bisFmax = static_cast<std::size_t>(hoechster - r.begin()) + 1;
-        double vorher = 0;  // Abstand Kurve - Gerade beim vorherigen Punkt
-        for (std::size_t i = 0; i < bisFmax; ++i) {
-            const double abstand = r[i].spannung - test.eModul * (glatt[i] - einstellung::RP_VERSATZ_PROZENT) / 100;
-            if (i > 0 && glatt[i] > einstellung::RP_VERSATZ_PROZENT && vorher > 0 && abstand <= 0) {
-                const double t = vorher / (vorher - abstand);
-                test.rp02 = r[i - 1].spannung + t * (r[i].spannung - r[i - 1].spannung);
-                break;
-            }
-            vorher = abstand;
-        }
-    }
-}
-
-// =============================================================================
-// CSV-Protokoll. Aufbau (Trennzeichen ";", Dezimalpunkt, UTF-8 mit BOM, damit Excel die Umlaute erkennt):
-//
-//   Zugpruefung - Pruefprotokoll
-//   (leer)
-//   PROBE / EINSTELLUNGEN / ERGEBNIS   je ein Block "Name;Wert;Einheit"
-//   (leer)
-//   MESSDATEN;<Anzahl> Punkte
-//   Zeit;Weg;Kraft;Dehnung;Spannung    Spaltennamen
-//   s;mm;N;%;MPa                       Einheiten
-//   0.000;0.0000;1.277;0.0000;0.0255   ein Messpunkt pro Zeile, beliebig viele
-//
-// Eine neue Angabe: einfach eine Zeile in den passenden Block. Eine neue Messgroesse: in MESS_SPALTEN.
-// =============================================================================
-namespace protokoll {
-
-struct Zeile {
-    std::string name, wert, einheit;
-};
-
-// Zahl mit fester Anzahl Nachkommastellen, immer mit Punkt
-std::string zahl(double wert, int stellen) {
-    char text[48];
-    std::snprintf(text, sizeof text, "%.*f", stellen, wert);
-    return text;
-}
-std::string grenze(double wert, int stellen) { return wert > 0 ? zahl(wert, stellen) : "keine"; }
-std::string oderNichtBestimmbar(double wert, int stellen) { return wert > 0 ? zahl(wert, stellen) : "nicht bestimmbar"; }
-
-// Eingegebener Text fuer eine Zelle: ";" verschoebe die Spalten und '"' bringt Excel durcheinander. Faengt er mit
-// = + - @ an, waere er fuer Excel eine Formel: dann ein ' davor.
-std::string zelle(std::string text) {
-    std::replace(text.begin(), text.end(), ';', ',');
-    std::replace(text.begin(), text.end(), '"', '\'');
-    if (!text.empty() && std::string("=+-@").find(text[0]) != std::string::npos) text.insert(0, "'");
-    return text;
-}
-
-// Spalten der Messdaten: Name, Einheit, wie der Wert aus dem Messpunkt kommt, Nachkommastellen
-struct Spalte {
-    const char* name;
-    const char* einheit;
-    double Messpunkt::*feld;
-    int stellen;
-};
-constexpr Spalte MESS_SPALTEN[] = {
-    {"Zeit", "s", &Messpunkt::zeit, 3},
-    {"Weg", "mm", &Messpunkt::weg, 4},
-    {"Kraft", "N", &Messpunkt::kraft, 3},
-    {"Dehnung", "%", &Messpunkt::dehnung, 4},
-    {"Spannung", "MPa", &Messpunkt::spannung, 4},
-};
-
-void block(std::ostream& aus, const char* titel, const std::vector<Zeile>& zeilen) {
-    aus << titel << "\n";
-    for (const auto& z : zeilen) aus << z.name << ';' << z.wert << (z.einheit.empty() ? "" : ";" + z.einheit) << '\n';
-    aus << '\n';
-}
-
-// Ganze Datei (neu) schreiben. mitKennwerte = false bei Abbruch wegen Fehler (keine Auswertung).
-// Zuerst in eine neue Datei, die dann die alte ersetzt: Geht beim Schreiben etwas schief (z. B. Karte voll), bleibt
-// die Datei mit den Messpunkten aus dem Test erhalten.
-void schreiben(bool mitKennwerte) {
-    if (test.csv.is_open()) test.csv.close();
-    const std::string neu = test.csvDatei + ".neu";
-    std::ofstream aus(neu, std::ios::trunc);
-    if (!aus) return ereignisMelden("CSV kann nicht geschrieben werden: " + test.csvDatei);
-
-    aus << "\xEF\xBB\xBF";   // UTF-8-BOM: Excel zeigt sonst "Ã¼" statt "ü"
-    aus << "Zugprüfung – Prüfprotokoll\n\n";
-    block(aus, "PROBE", {
-        {"Prüfung", zelle(probe.name), ""},
-        {"Datum", test.datum, ""},
-        {"Material", zelle(probe.material), ""},
-        {"Farbe", zelle(probe.farbe), ""},
-        {"Probenlänge", zahl(probe.laenge, 2), "mm"},
-        {"Breite", zahl(probe.breite, 2), "mm"},
-        {"Dicke", zahl(probe.dicke, 2), "mm"},
-        {"Querschnitt", zahl(probe.breite * probe.dicke, 3), "mm²"},
-    });
-    block(aus, "EINSTELLUNGEN", {
-        {"Prüfgeschwindigkeit", zahl(parameter.geschwindigkeit, 2), "mm/min"},
-        {"E-Modul-Geschwindigkeit", parameter.geschwindigkeitE > 0 ? zahl(parameter.geschwindigkeitE, 2) : "aus", "mm/min"},
-        {"Vorkraft", zahl(parameter.vorkraft, 2), "N"},
-        {"Messfrequenz", zahl(parameter.messfrequenz, 1), "Hz"},
-        {"Grenze Dehnung", grenze(parameter.maxDehnung, 2), "%"},
-        {"Grenze Weg", grenze(parameter.maxWeg, 2), "mm"},
-        {"Grenze Kraft", grenze(parameter.maxKraft, 1), "N"},
-        {"E-Modul-Bereich", zahl(einstellung::E_MODUL_VON_PROZENT, 2) + " - " + zahl(einstellung::E_MODUL_BIS_PROZENT, 2), "%"},
-        {"Weg pro Motorschritt", zahl(pins::WEG_PRO_SCHRITT_MM, 6), "mm"},
-    });
-    std::vector<Zeile> ergebnis = {
-        {"Ende", test.grund, ""},
-        {"Messlänge L0", zahl(test.messlaenge, 3), "mm"},
-        {"Höchstkraft Fmax", zahl(test.maxKraft, 2), "N"},
-        {"Zugfestigkeit Rm", zahl(test.maxSpannung, 3), "MPa"},
-        {"Dehnung bei Fmax", zahl(test.dehnungBeiMaxKraft, 3), "%"},
-        {"Grösste Dehnung", zahl(test.maxDehnung, 3), "%"},
-    };
-    if (test.fmaxOhneKamera || test.bruchOhneKamera)
-        ergebnis.push_back({"Hinweis", "Dehnung bei Fmax/Bruch unsicher: Kamera lieferte da keinen Linienabstand", ""});
-    if (mitKennwerte) {
-        ergebnis.push_back({"Bruch", test.bruch ? "ja" : "nein", ""});
-        if (test.bruch) {
-            ergebnis.push_back({"Bruchspannung", zahl(test.bruchSpannung, 3), "MPa"});
-            ergebnis.push_back({"Bruchdehnung", zahl(test.bruchDehnung, 3), "%"});
-        }
-        ergebnis.push_back({"E-Modul", oderNichtBestimmbar(test.eModul, 0), "MPa"});
-        ergebnis.push_back({"Dehngrenze Rp0.2", oderNichtBestimmbar(test.rp02, 3), "MPa"});
-    }
-    block(aus, "ERGEBNIS", ergebnis);
-
-    aus << "MESSDATEN;" << test.reihe.size() << " Punkte;Dehnung ab Vorkraft, Kraft ab Testbeginn genullt\n";
-    for (const auto& sp : MESS_SPALTEN) aus << sp.name << (&sp == std::end(MESS_SPALTEN) - 1 ? "\n" : ";");
-    for (const auto& sp : MESS_SPALTEN) aus << sp.einheit << (&sp == std::end(MESS_SPALTEN) - 1 ? "\n" : ";");
-    for (const auto& p : test.reihe)
-        for (const auto& sp : MESS_SPALTEN) aus << zahl(p.*sp.feld, sp.stellen) << (&sp == std::end(MESS_SPALTEN) - 1 ? "\n" : ";");
-
-    aus.close();
-    std::error_code fehler;
-    if (aus) std::filesystem::rename(neu, test.csvDatei, fehler);
-    if (!aus || fehler) {
-        std::filesystem::remove(neu, fehler);
-        return ereignisMelden("CSV konnte nicht fertig geschrieben werden (Karte voll?), nur die Messpunkte sind in " +
-                              test.csvDatei);
-    }
-    ereignisMelden("CSV gespeichert: " + test.csvDatei);
-}
-
-}  // namespace protokoll
+// AUSWERTEN: Bruchwerte bestimmen. Den E-Modul rechnet Python.
 
 // AUSWERTEN: ganze CSV mit Ergebnis schreiben
 static void datenExportieren() {
     if (test.csvDatei.empty()) return;
-    protokoll::schreiben(true);
+        test.csv.close();
+        ereignisMelden("CSV gespeichert: " + test.csvDatei);
 }
 
 // Gibt es einen Fehler? Gibt die Ursache zurueck, "" = alles gut.
@@ -949,7 +735,7 @@ static void fehlerAusloesen(const std::string& ursache) {
     motor::stop();  // immer zuerst den Motor anhalten
     if (test.csv.is_open()) {   // Test lief: Messpunkte bis hier speichern, ohne Auswertung
         test.grund = "Abgebrochen wegen Fehler: " + ursache;
-        protokoll::schreiben(false);
+                test.csv.close();
     }
     std::printf("   FEHLER: %s\n", ursache.c_str());
     meldungSenden("ergebnis", "Fehler: " + ursache);
