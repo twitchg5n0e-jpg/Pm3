@@ -529,27 +529,28 @@ static double messlaengeJetzt() {
     return probe.laenge;
 }
 
+// Kopf der CSV schreiben (4 Zeilen, danach folgen die Messpunkte). Genau einmal pro Test, sobald die Messlaenge L0
+// feststeht: mit Vorkraft in vorlauf(), ohne Vorkraft gleich in testStarten().
+static void csvKopfSchreiben() {
+    if (!test.csv.is_open()) return;
+    // Dateiname ohne Ordner und ohne .csv, z.B. "TPU_01"
+    const std::string name = std::filesystem::path(test.csvDatei).stem().string();
+    test.csv << "L;B;T;Name\n"
+             << test.messlaenge << ';' << probe.breite << ';' << probe.dicke << ';' << name << '\n'
+             << ";;;\n"
+             << ";;;" << std::endl;   // endl = sofort auf die Karte
+}
+
 // NULLEN: alte Messungen loeschen, CSV-Datei anlegen, Uhr starten
 static void testStarten() {
     test = Test{};
     test.vorkraftErreicht = parameter.vorkraft <= 0;
     test.messlaenge = messlaengeJetzt();  // ohne Vorkraft gilt der Abstand beim Start
-    
 
     // CSV-Datei anlegen. Eine alte Messung mit demselben Namen wird nie ueberschrieben:
     // dann heisst die neue name_2.csv, name_3.csv, ...
     // Mit error_code: Ein Fehler (z. B. keine Schreibrechte) beendet so nicht das ganze Programm, sondern der Test
     // laeuft ohne CSV (Meldung unten).
-
-    if (test.csv.is_open()) {
-        // Dateiname ohne Ordner und ohne .csv, z.B. "TPU_01"
-        const std::string name = std::filesystem::path(test.csvDatei).stem().string();
-        test.csv << "L;B;T;Name\n"
-                 << test.messlaenge << ';' << probe.breite << ';' << probe.dicke << ';' << name << '\n'
-                 << ";;;\n"
-                 << ";;;" << std::endl;   // endl = sofort auf die Karte
-    }
-
     std::error_code fehler;
     std::filesystem::create_directories(einstellung::ORDNER_MESSUNGEN, fehler);
     std::string name = probe.name;
@@ -560,6 +561,8 @@ static void testStarten() {
     meldungSenden("csv", name);  // das Handy laedt die Datei spaeter unter diesem Namen herunter
     test.csv.open(test.csvDatei);
     if (!test.csv) ereignisMelden("CSV kann nicht geschrieben werden: " + test.csvDatei);  // Test laeuft trotzdem
+    // Ohne Vorkraft gibt es keinen Vorlauf, der den Kopf schreibt: die Messlaenge steht schon fest, Kopf jetzt
+    if (test.vorkraftErreicht) csvKopfSchreiben();
 
     char datum[32];
     const std::time_t jetzt = std::time(nullptr);
@@ -599,13 +602,7 @@ static bool vorlauf() {
     if (werte.kleinereKraft() < parameter.vorkraft) return false;
     test.vorkraftErreicht = true;
     test.messlaenge = messlaengeJetzt();
-    if (test.csv.is_open()) {
-        const std::string name = std::filesystem::path(test.csvDatei).stem().string();
-        test.csv << "L;B;T;Name\n"
-                 << test.messlaenge << ';' << probe.breite << ';' << probe.dicke << ';' << name << '\n'
-                 << ";;;\n"
-                 << ";;;" << std::endl;
-    }
+    csvKopfSchreiben();
     test.start = test.naechsteMessung = Uhr::now();  // Zeit 0 = Vorkraft erreicht
     char text[80];
     std::snprintf(text, sizeof text, "Vorkraft %.2f N erreicht, Messlaenge L0 = %.3f mm", parameter.vorkraft,
