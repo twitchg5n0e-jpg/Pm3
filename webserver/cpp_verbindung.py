@@ -15,12 +15,15 @@ import json
 HOST = "127.0.0.1"   # C++ läuft auf demselben Pi
 PORT = 7000          # muss zu BEFEHL_PORT in steuerung/src/main.cpp passen
 NEU_VERSUCHEN_S = 2  # Wartezeit vor dem nächsten Verbindungsversuch
+ZEILE_MAX = 1024 * 1024   # längste Zeile von C++ (Bytes); länger = Fehler, Verbindung neu aufbauen
+SENDEN_MAX_S = 1     # so lange darf das Senden an ein Handy dauern, sonst gilt es als weg
 
 
 class CppVerbindung:
     def __init__(self):
         self.schreiber = None    # Schreib-Ende der TCP-Verbindung, None = nicht verbunden
         self.handys = set()      # alle offenen /steuerung-WebSockets (mehrere Handys gehen gleichzeitig)
+        self._aufgaben = set()   # laufende Hintergrund-Aufgaben (Verbindungen schliessen)
         # Letzte Zeilen mit "csv", "ergebnis" und "kennwerte". C++ schickt sie nur einmal; ein Handy, das genau
         # dann kurz getrennt war (oder sich später verbindet), bekommt sie beim Verbinden nachgeschickt.
         self.ergebnis_zeilen = {}
@@ -54,19 +57,26 @@ class CppVerbindung:
         return True
 
     async def an_handys(self, text):
-        """Schickt einen Text an alle offenen /steuerung-WebSockets."""
+        """Schickt einen Text an alle offenen /steuerung-WebSockets.
+
+        Ein Handy, das nicht mehr liest (Netz weg, aber die Verbindung ist noch nicht zu), darf die anderen nicht
+        aufhalten: Dauert das Senden länger als SENDEN_MAX_S, wird seine Verbindung geschlossen. Die Seite auf dem
+        Handy verbindet sich dann von selbst neu."""
         for ws in list(self.handys):   # Kopie, weil discard() die Menge während der Schleife ändern kann
             try:
-                await ws.send_str(text)
-            except ConnectionError:
-                self.handys.discard(ws)   # Handy ist weg (z. B. Seite geschlossen)
+                await asyncio.wait_for(ws.send_str(text), SENDEN_MAX_S)
+            except (ConnectionError, RuntimeError, asyncio.TimeoutError):
+                self.handys.discard(ws)   # Handy ist weg (z. B. Seite geschlossen) oder hängt
+                schliessen = asyncio.create_task(ws.close())   # im Hintergrund, die anderen warten nicht
+                self._aufgaben.add(schliessen)                 # Referenz halten, sonst räumt Python sie weg
+                schliessen.add_done_callback(self._aufgaben.discard)
 
     async def laufen(self):
         """Läuft die ganze Zeit im Hintergrund: verbinden, Zeilen von C++ an die Handys weitergeben,
         und nach einem Abbruch wieder von vorne."""
         while True:
             try:
-                leser, schreiber = await asyncio.open_connection(HOST, PORT)
+                leser, schreiber = await asyncio.open_connection(HOST, PORT, limit=ZEILE_MAX)
             except OSError:                       # C++ läuft (noch) nicht
                 await asyncio.sleep(NEU_VERSUCHEN_S)
                 continue
@@ -75,14 +85,19 @@ class CppVerbindung:
             self.schreiber = schreiber
             try:
                 while zeile := await leser.readline():   # wartet auf die nächste Zeile; leer = C++ hat geschlossen
-                    text = zeile.decode().strip()
+                    # errors="replace": ein kaputtes Zeichen (z. B. ein halb gesendetes "–") darf die Weitergabe
+                    # an die Handys nicht beenden
+                    text = zeile.decode(errors="replace").strip()
                     self._merken(text)
                     await self.an_handys(text)
             except ConnectionError:
                 pass                                      # C++ ist abgestürzt oder wurde beendet
+            except Exception as fehler:                   # z. B. Zeile länger als ZEILE_MAX: neu verbinden
+                print("C++: Verbindung wird neu aufgebaut nach", repr(fehler))
+            finally:
+                self.schreiber = None
+                schreiber.close()
 
             print("C++ getrennt")
-            self.schreiber = None
-            schreiber.close()
             await self.an_handys('{"zustand": "getrennt"}')   # Handy zeigt "Keine Verbindung zum Prüfstand"
             await asyncio.sleep(NEU_VERSUCHEN_S)

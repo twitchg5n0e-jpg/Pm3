@@ -31,7 +31,7 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | `steuerung/simulation/` | simulierte Hardware (Motor, Wägezelle, Endschalter) zum Testen ohne Prüfstand: `SIM=1 ./start.sh` |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |
 | `webserver/kamera.py` | 4 ArUco-Marker finden, Bild entzerren (fester Massstab 10 px/mm) |
-| `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`). Erkennt selbst, ob die Probe hell mit dunklen Strichen oder dunkel mit hellen Strichen ist |
+| `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`). Sucht helle oder dunkle Striche, je nach der am Handy gewählten Farbe der Probe |
 | `webserver/cpp_verbindung.py` | Verbindung zu C++ (TCP 7000), verbindet sich nach Abbruch selbst neu |
 | `web/index.html` | **Handy-Seite**: Eingabe, Kamera, Live-Messung, Ergebnis |
 | `LineDetection/` | Linienerkennung (auch allein mit Testbildern nutzbar: `python main.py --image ...`) |
@@ -85,7 +85,7 @@ Handy (web/index.html)
 
 ## Probe und Markierungen
 
-- Erlaubt sind **helle Proben mit dunklen Strichen** und **dunkle Proben mit hellen Strichen**. Was es ist, findet die Erkennung selbst heraus (`MODE = "AUTO"` in `LineDetection/config.py`); das Handy zeigt es neben dem Linienstatus an. Wer es fest einstellen will: `"BLACK_ON_WHITE"` oder `"WHITE_ON_BLACK"`.
+- Erlaubt sind **helle Proben mit dunklen Strichen** und **dunkle Proben mit hellen Strichen**. Am Handy wird die **Farbe der Probe** gewählt (Schwarz = helle Striche, Weiss = dunkle Striche); der Webserver gibt sie an die Linienerkennung weiter, und die sucht nur diese Art. Das braucht halb so viel Rechenzeit und findet weniger falsche Paare. Ist die Farbe falsch gewählt, wird meist gar kein Paar gefunden: das Handy meldet dann «Farbe der Probe, Licht und Kamera prüfen». Ohne Angabe (z. B. `LineDetection/` allein mit Testbildern) findet die Erkennung es selbst heraus (`MODE = "AUTO"` in `LineDetection/config.py`).
 - Die Striche müssen sich deutlich von der Probe abheben (mindestens etwa 30 % dunkler bzw. heller), gerade und gleich dick sein. Farbige Striche zählen nur, wenn sie in allen Farbkanälen dunkel (bzw. hell) sind: Schwarz/Weiss ist am sichersten.
 - In den vier Marker-Feldern des entzerrten Bildes wird nicht nach Linien gesucht.
 

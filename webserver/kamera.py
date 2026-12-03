@@ -26,6 +26,7 @@ ZIEL_GROESSE = AUSSEN_MM * PIXEL_PRO_MM             # Seitenlänge des entzerrte
 
 RAND = 100                   # so viele Pixel Rand um die Marker, wenn das Handy nur noch einen Ausschnitt schickt
 GLAETTUNG = 0.9              # Anteil der bisherigen Ecken beim Glätten (0 = nicht glätten, näher an 1 = ruhiger, aber träger)
+SPRUNG_PX = 2.0              # springt eine Ecke weiter als so viele Pixel, wurde das Handy bewegt: neu beginnen
 
 # Der Detektor wird nur einmal erstellt und für jedes Bild wiederverwendet.
 # DICT_5X5_50 muss zur gedruckten Vorlage passen.
@@ -100,7 +101,9 @@ class Entzerrung:
         # Glätten in Video-Koordinaten: der Ausschnitt kann sich von Bild zu Bild verschieben,
         # die Marker im Video bleiben aber (fast) stehen
         quelle_video = quelle + [crop_x, crop_y]
-        if self.glatt is None:
+        # Erstes Bild, oder das Handy wurde bewegt (angestossen): sofort die neuen Ecken nehmen. Sonst zöge die
+        # Glättung die alten Ecken noch viele Bilder lang mit, und der Abstand wäre so lange falsch.
+        if self.glatt is None or np.abs(quelle_video - self.glatt).max() > SPRUNG_PX:
             self.glatt = quelle_video
         else:
             self.glatt = self.glatt * GLAETTUNG + quelle_video * (1 - GLAETTUNG)   # gleitender Mittelwert

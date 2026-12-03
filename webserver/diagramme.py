@@ -14,8 +14,10 @@ import sys
 
 import matplotlib
 matplotlib.use("Agg")                      # ohne Bildschirm zeichnen
-import matplotlib.pyplot as plt            # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages   # noqa: E402
+# Figure direkt statt pyplot: pyplot hat einen gemeinsamen Zustand für alle Threads, und der Webserver
+# zeichnet in eigenen Threads (zwei Downloads gleichzeitig vermischten sonst ihre Diagramme).
+from matplotlib.figure import Figure      # noqa: E402
 
 # Weitere Diagramme auf Seite 2: (x-Spalte, y-Spalte). Namen wie in der CSV-Zeile unter MESSDATEN.
 WEITERE = [("Weg", "Kraft"), ("Zeit", "Kraft"), ("Zeit", "Dehnung"), ("Zeit", "Spannung")]
@@ -79,7 +81,7 @@ def pdf(pfad_csv):
     with PdfPages(puffer) as seiten:
         # ---------- Seite 1: Spannung–Dehnung mit Kennwerten ----------
         if "Dehnung" in daten and "Spannung" in daten and daten["Dehnung"]:
-            fig = plt.figure(figsize=(11.69, 8.27))   # A4 quer
+            fig = Figure(figsize=(11.69, 8.27))   # A4 quer
             ax = fig.add_axes([0.07, 0.1, 0.62, 0.78])
             _achse(ax, daten, einheit, "Dehnung", "Spannung")
             ax.set_title("Spannung–Dehnung", fontweight="bold")
@@ -93,7 +95,7 @@ def pdf(pfad_csv):
                     eps_rp = rp02 / e_modul * 100 + 0.2
                     ax.plot([0.2, eps_rp], [0, rp02], ":", color=FARBE_HILFE, lw=1)
                     ax.plot(eps_rp, rp02, "o", color=FARBE_HILFE, label=f"Rp0.2 = {rp02:.2f} MPa")
-            if rm and wert("Dehnung bei Fmax") is not None:
+            if rm and (wert("Dehnung bei Fmax") or 0) > 0:   # 0: nicht bestimmt (z. B. Test mit Fehler beendet)
                 ax.plot(wert("Dehnung bei Fmax"), rm, "^", color="#548235", ms=9, label=f"Rm = {rm:.2f} MPa")
             if wert("Bruchdehnung") is not None and wert("Bruchspannung") is not None:
                 ax.plot(wert("Bruchdehnung"), wert("Bruchspannung"), "x", color="black", ms=10, mew=2,
@@ -114,14 +116,14 @@ def pdf(pfad_csv):
             fig.text(0.72, 0.88, "\n".join(text), va="top", fontsize=7.5, family="monospace")
             fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
             seiten.savefig(fig)
-            plt.close(fig)
 
         # ---------- Seite 2: weitere Diagramme ----------
         vorhanden = [(x, y) for x, y in WEITERE if x in daten and y in daten and daten[x]]
         if vorhanden:
             spalten_n = 2
             zeilen_n = (len(vorhanden) + 1) // 2
-            fig, achsen = plt.subplots(zeilen_n, spalten_n, figsize=(11.69, 8.27), squeeze=False)
+            fig = Figure(figsize=(11.69, 8.27))
+            achsen = fig.subplots(zeilen_n, spalten_n, squeeze=False)
             for ax, (x, y) in zip(achsen.flat, vorhanden):
                 _achse(ax, daten, einheit, x, y)
             for ax in list(achsen.flat)[len(vorhanden):]:
@@ -129,17 +131,15 @@ def pdf(pfad_csv):
             fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
             fig.tight_layout(rect=(0, 0, 1, 0.95))
             seiten.savefig(fig)
-            plt.close(fig)
 
         # Keine Messpunkte (z. B. im Vorlauf gestoppt): sonst entstünde ein leeres PDF mit 0 Bytes
         if seiten.get_pagecount() == 0:
-            fig = plt.figure(figsize=(11.69, 8.27))
+            fig = Figure(figsize=(11.69, 8.27))
             fig.text(0.5, 0.55, "Keine Messpunkte", ha="center", fontsize=20, fontweight="bold")
             ende = ergebnis.get("Ende", ("",))[0]
             fig.text(0.5, 0.45, f"Ende: {ende}" if ende else "", ha="center", fontsize=12)
             fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
             seiten.savefig(fig)
-            plt.close(fig)
     return puffer.getvalue()
 
 

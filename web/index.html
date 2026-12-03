@@ -48,7 +48,7 @@
     background: var(--bg); color: var(--text); font-size: 17px; /* >=16px: iOS zoomt sonst beim Antippen */
   }
   input:focus { outline: 2px solid var(--akzent); border-color: transparent; }
-  input.fehlt { outline: 2px solid var(--rot); border-color: transparent; }
+  input.fehlt, .reiter.fehlt { outline: 2px solid var(--rot); border-color: transparent; }
   .reihe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .hinweis { font-size: 13px; color: var(--grau); margin: 8px 0 0; }
 
@@ -178,7 +178,9 @@
     <button type="button" data-farbe="schwarz"><i style="background:#000"></i>Schwarz</button>
     <button type="button" data-farbe="weiss"><i style="background:#fff"></i>Weiss</button>
   </div>
-  <input type="hidden" id="farbe" value="schwarz">
+  <!-- Keine Voreinstellung: Die Linienerkennung sucht nur die Striche, die zur Farbe passen
+       (schwarze Probe: helle Striche). Eine falsche Voreinstellung fände gar nichts. -->
+  <input type="hidden" id="farbe" value="">
   <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung.
     Die Dehnung bezieht sich auf den Abstand der zwei Linien bei Vorkraft (Messlänge L0, misst die Kamera).</p>
   <p class="hinweis" style="margin-top:14px">Ist die Probe fest eingespannt?</p>
@@ -279,7 +281,7 @@ function probe() {
 }
 function testName() { return $('testname').value.trim(); }
 function material() { return $('material').value.trim(); }
-function farbe() { return $('farbe').value; }   // 'schwarz' oder 'weiss'
+function farbe() { return $('farbe').value; }   // 'schwarz', 'weiss' oder '' (noch nicht gewählt)
 
 // Gewählte Farbe in der Auswahl hervorheben
 function zeigeFarbe() {
@@ -421,6 +423,7 @@ function zeigeAnsicht() {
     bildOk = false;
     linienBefehl('neu');   // neue Probe: Linienpaar neu suchen
     linienStatus = 'suche';
+    sucheSeit = 0; suchHinweis = false;
     $('linienbild').hidden = true;   // altes Vorschaubild gehört zur letzten Probe
     zeigeBestaetigenKnopf();
     $('bildInfo').textContent = 'Warten, bis die Linien gefunden sind, dann im Bild prüfen und unten bestätigen.';
@@ -484,8 +487,10 @@ function zeigeStatus(s) {
   $('pruefStart').disabled = zustand !== 'KAMERA';
   $('pruefStopp').disabled = zustand === 'getrennt';
   $('quittieren').disabled = zustand !== 'ENDE' && zustand !== 'FEHLER';
-  $('csvHandy').disabled = zustand !== 'ENDE';
-  $('diagrammeHandy').disabled = zustand !== 'ENDE';
+  // Auch nach einem Fehler mitten im Test: C++ hat die bis dahin gemessenen Punkte gespeichert
+  const csvDa = zustand === 'ENDE' || (zustand === 'FEHLER' && !!csvName);
+  $('csvHandy').disabled = !csvDa;
+  $('diagrammeHandy').disabled = !csvDa;
 }
 
 // =====================================================================
@@ -569,6 +574,13 @@ async function kameraAn() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
 }
 
+// Der Browser gibt die Bildschirmsperre frei, sobald die Seite nicht zu sehen ist (andere App, Mitteilung).
+// Zurück auf der Seite wieder anfordern, sonst sperrt sich das Handy später mitten im Test und die Kamera stoppt.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !kamera || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+});
+
 // Licht (Taschenlampe) des Handys: geht mit der Kamera an, Knopf schaltet um,
 // nach dem Test geht es aus. licht = Wunsch des Benutzers für die Kamera-Ansicht.
 let licht = true;
@@ -622,11 +634,24 @@ function verbindeKamera() {
 
     const d = JSON.parse(e.data);
     // Antwort auf "Probe gut sichtbar": hat Python das Linienpaar übernommen?
-    if ('bestaetigung' in d) return linienBestaetigt(d.bestaetigung);
-    // Der Pi bekommt immer genau dasselbe Bild: das Video steht (z. B. Kamera von einer anderen App belegt)
-    if (d.steht) {
-      $('info').textContent = 'Kamerabild steht still – Kamera aus- und wieder einschalten.';
-      rahmenZeit = Date.now();   // beim Ausschnitt bleiben, damit der Pi das Stehen weiter erkennt
+    if ('bestaetigung' in d) return linienBestaetigt(d.bestaetigung, d.andere_kamera);
+    // Zwei Handys in der Kamera-Ansicht: gemessen wird nur mit einem, dieses Bild wurde nicht ausgewertet
+    if (d.andere_kamera) {
+      $('info').textContent = 'Ein anderes Gerät ist gerade die Kamera.';
+      return;
+    }
+    // Genau dasselbe Bild wie zuletzt. steht = schon eine Weile: das Video steht (z. B. Kamera von einer anderen
+    // App belegt)
+    if ('steht' in d) {
+      if (d.steht) $('info').textContent = 'Kamerabild steht still – Kamera aus- und wieder einschalten.';
+      rahmenZeit = Date.now();   // beim Ausschnitt bleiben, damit der Pi das Stehen erkennt
+      return;
+    }
+    if (d.marker === false) {
+      linienStatus = 'suche';    // ohne Marker gibt es nichts zu bestätigen
+      sucheSeit = 0;
+      $('info').textContent = 'Nicht alle 4 Marker im Bild – Handy ausrichten.';
+      zeigeBestaetigenKnopf();
       return;
     }
 
@@ -638,6 +663,13 @@ function verbindeKamera() {
     $('info').textContent = text;
     rahmen = { x: d.x, y: d.y, b: d.b, h: d.h };   // ab dem nächsten Bild benutzen
     rahmenZeit = Date.now();
+    // Der Pi kennt das bestätigte Paar nicht mehr (z. B. Webserver neu gestartet): noch einmal bestätigen lassen
+    if (bildOk && d.bestaetigt === false && ansicht === 'kamera') {
+      bildOk = false;
+      $('bestaetigen').hidden = false; $('pruefStart').hidden = true;
+      $('bildInfo').textContent = 'Die Verbindung war weg: Linien im Bild prüfen und noch einmal bestätigen.';
+    }
+    zeigeSuchHinweis(d.linien);
     zeigeBestaetigenKnopf();
   };
   kameraWs.onclose = () => setTimeout(verbindeKamera, 2000);   // z. B. Server neu gestartet
@@ -687,6 +719,27 @@ function zeigeLinienbild(bild) {
   $('linienbild').hidden = false;
 }
 
+// Findet die Linienerkennung trotz aller Marker länger nichts, ist oft die Farbe der Probe falsch gewählt:
+// Sie sucht dann helle statt dunkle Striche (oder umgekehrt). Das dem Benutzer sagen.
+const SUCH_HINWEIS_MS = 5000;
+let sucheSeit = 0;           // seit wann mit allen Markern kein Paar gefunden wird (ms), 0 = gerade nicht
+let suchHinweis = false;     // Hinweis wird gerade angezeigt
+function zeigeSuchHinweis(status) {
+  if (ansicht !== 'kamera' || bildOk) return;
+  if (status !== 'suche') {
+    sucheSeit = 0;
+    if (suchHinweis) $('bildInfo').textContent = 'Linien gefunden: im Bild prüfen und unten bestätigen.';
+    suchHinweis = false;
+    return;
+  }
+  if (!sucheSeit) sucheSeit = Date.now();
+  if (!suchHinweis && Date.now() - sucheSeit > SUCH_HINWEIS_MS) {
+    suchHinweis = true;
+    $('bildInfo').textContent = `Noch keine Linien gefunden. Stimmt die Farbe der Probe ` +
+      `(«${farbe() === 'schwarz' ? 'Schwarz' : 'Weiss'}»)? Sonst Licht und Kamera prüfen.`;
+  }
+}
+
 // "Probe gut sichtbar" erst freigeben, wenn ein Linienpaar gefunden ist (im Demo-Modus immer)
 function zeigeBestaetigenKnopf() {
   $('bestaetigen').disabled = !DEMO && linienStatus !== 'gefunden';
@@ -706,9 +759,10 @@ $('kameraAnsicht').onclick = () => {
   const p = probe();
   // Alle Felder muessen ausgefuellt sein (Zahlen > 0), sonst nicht in die Kamera-Ansicht
   const felder = { testname: 'Name des Tests', material: 'Material', laenge: 'Länge L', breite: 'Breite b',
-                   dicke: 'Dicke d', maxDehnung: 'Max. Dehnung' };
+                   dicke: 'Dicke d', maxDehnung: 'Max. Dehnung', farbeWahl: 'Farbe der Probe' };
   const leer = Object.keys(felder).filter(id =>
-    id === 'testname' ? !testName() : id === 'material' ? !material() : !(parseFloat($(id).value) > 0));
+    id === 'testname' ? !testName() : id === 'material' ? !material() : id === 'farbeWahl' ? !farbe()
+      : !(parseFloat($(id).value) > 0));
   Object.keys(felder).forEach(id => $(id).classList.toggle('fehlt', leer.includes(id)));
   if (leer.length) {
     $(leer[0]).focus();
@@ -742,9 +796,10 @@ $('bestaetigen').onclick = () => {
 };
 
 // Antwort von Python auf "Probe gut sichtbar"
-function linienBestaetigt(ok) {
+function linienBestaetigt(ok, andereKamera) {
   if (!ok) {
-    $('bildInfo').textContent = 'Kein Linienpaar gefunden – Probe, Licht und Kamera prüfen.';
+    $('bildInfo').textContent = andereKamera ? 'Ein anderes Gerät ist gerade die Kamera.'
+                                             : 'Kein Linienpaar gefunden – Farbe der Probe, Licht und Kamera prüfen.';
     zeigeBestaetigenKnopf();
     return;
   }
@@ -768,7 +823,11 @@ $('csvHandy').onclick = () => {
 $('diagrammeHandy').onclick = () => {
   window.open('/diagramme?name=' + encodeURIComponent(csvName || testName().replace(/\s+/g, '_')), '_blank');
 };
-$('quittieren').onclick = () => befehl('quittieren');   // C++: ENDE -> BEREIT
+$('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
+  // Ergebnis gehört zum alten Test: ein Fehler vor dem nächsten Test soll es nicht mehr zeigen
+  csvName = ''; kennwerte = null;
+  befehl('quittieren');
+};
 
 ['laenge', 'breite', 'dicke', 'maxDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
@@ -776,6 +835,7 @@ $('quittieren').onclick = () => befehl('quittieren');   // C++: ENDE -> BEREIT
 }));
 $('farbeWahl').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('farbe').value = b.dataset.farbe;
+  $('farbeWahl').classList.remove('fehlt');
   zeigeFarbe();
   zeigeProbe();
 });
