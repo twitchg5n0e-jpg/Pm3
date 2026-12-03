@@ -229,6 +229,10 @@ def local_binary(gray, threshold_factor, image_width, background=None):
     """
     Binärbild aus dem Vergleich mit der Umgebung: Ein Pixel gilt als
     Strich, wenn es dunkler ist als Faktor * Helligkeit der Umgebung.
+
+    Wo die Umgebung selbst fast schwarz ist (config.LOCAL_MIN_BACKGROUND),
+    gilt nichts als Strich: Dort wäre schon Bildrauschen von zwei, drei
+    Graustufen "dunkler als Faktor * Umgebung".
     """
 
     if background is None:
@@ -236,6 +240,9 @@ def local_binary(gray, threshold_factor, image_width, background=None):
 
     # gray < Faktor * Umgebung, in Ganzzahlen gerechnet (schnell)
     limit = cv2.convertScaleAbs(background, alpha=threshold_factor)
+
+    # Fast schwarze Umgebung: Grenze 0, also nichts dunkler
+    limit[background < config.LOCAL_MIN_BACKGROUND] = 0
 
     binary = cv2.compare(gray, limit, cv2.CMP_LT)
 
@@ -354,15 +361,14 @@ def fit_line(mask, offset_x, offset_y):
     longitudinal = centered @ direction
     transverse = centered @ normal
 
-    start = np.percentile(longitudinal, 1)
-    end = np.percentile(longitudinal, 99)
+    # (beide Perzentile in einem Aufruf: nur einmal sortieren)
+    start, end = np.percentile(longitudinal, [1, 99])
 
     length = end - start
 
-    thickness = (
-        np.percentile(transverse, 95)
-        - np.percentile(transverse, 5)
-    )
+    low, high = np.percentile(transverse, [5, 95])
+
+    thickness = high - low
 
     thickness = max(thickness, 1.0)
 
@@ -502,6 +508,25 @@ def in_ignored_region(point, width, height):
 
 
 
+def box_in_ignored_region(x, y, w, h, width, height):
+    """
+    Liegt das ganze Rechteck (Pixel x bis x+w-1, y bis y+h-1) in einem
+    der gesperrten Bereiche? Dann liegt auch der Mittelpunkt jeder Linie
+    daraus darin (siehe in_ignored_region).
+    """
+
+    for left, top, right, bottom in config.IGNORE_REGIONS:
+
+        if (
+            left * width <= x and x + w - 1 <= right * width
+            and top * height <= y and y + h - 1 <= bottom * height
+        ):
+            return True
+
+    return False
+
+
+
 def detect_lines(binary, core=None):
     """
     Sucht längliche, gerade Flächen im Binärbild.
@@ -554,6 +579,13 @@ def detect_lines(binary, core=None):
             continue
 
         if w * h > max_box_area:
+            continue
+
+        # Ganz in einem gesperrten Bereich (z.B. Felder eines ArUco-
+        # Markers): Jede Linie daraus würde unten ohnehin verworfen, also
+        # gar nicht erst vermessen. Im entzerrten Bild des Webservers sind
+        # das gut die Hälfte aller Flächen.
+        if box_in_ignored_region(x, y, w, h, width, height):
             continue
 
         # Nur den Ausschnitt der Komponente betrachten
@@ -720,11 +752,21 @@ def rate_pair(line1, line2):
         line2["angle"]
     )
 
-    if angle_diff > config.MAX_ANGLE_DIFFERENCE:
+    # Die Richtung eines kurzen, dicken Strichs ist aus seiner Fläche nur
+    # ungenau bestimmt: Unter config.SHORT_LINE_ELONGATION wächst die
+    # erlaubte Winkeldifferenz (bei halber Streckung auf das Doppelte)
+    elongation = min(line1["elongation"], line2["elongation"])
+
+    max_angle = config.MAX_ANGLE_DIFFERENCE * max(
+        1.0,
+        config.SHORT_LINE_ELONGATION / elongation
+    )
+
+    if angle_diff > max_angle:
         return None
 
     angle_score = (
-        angle_diff / config.MAX_ANGLE_DIFFERENCE
+        angle_diff / max_angle
     )
 
     # 2. Ähnliche Linienlänge
@@ -1405,6 +1447,57 @@ def update_track_threshold(line, median):
 
 
 
+def is_two_sided(gray, line):
+    """
+    Ist das Band auf beiden Seiten heller als in seiner Mitte?
+
+    gray: Helligkeitsbild, in dem die Striche dunkel sind (to_dark_gray).
+
+    Ein Strich auf der Probe hat auf beiden Seiten Probe, also helle
+    Umgebung. Beim Vergleich mit der Umgebung (LOCAL_THRESHOLD_FACTORS)
+    entsteht aber auch am Rand jeder grossen dunklen Fläche ein Band, das
+    nur auf einer Seite heller ist. Zwei solche Ränder (z.B. links und
+    rechts eines Rechtecks im Hintergrund) sehen aus wie ein Linienpaar.
+
+    Gemessen wird die Helligkeit in der Mitte des Bands und auf beiden
+    Seiten im Abstand Banddicke + 2 Pixel (je Median über die inneren
+    60 % der Länge). Die schwächere Seite muss mindestens
+    config.MIN_SIDE_CONTRAST mal so viel heller sein wie die stärkere.
+    """
+
+    if config.MIN_SIDE_CONTRAST <= 0:
+        return True
+
+    t = np.linspace(0.2, 0.8, 24)
+    points = line["p1"] + t[:, None] * (line["p2"] - line["p1"])
+
+    reach = line["thickness"] + 2.0
+
+    levels = []
+
+    for offset in (-reach, 0.0, reach):
+
+        samples = (points + offset * line["normal"]).astype(np.float32)
+
+        values = cv2.remap(
+            gray,
+            samples[None, :, 0],
+            samples[None, :, 1],
+            cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REPLICATE
+        )
+
+        levels.append(float(np.median(values)))
+
+    side_a, band, side_b = levels
+
+    stronger = max(side_a, side_b) - band
+    weaker = min(side_a, side_b) - band
+
+    return stronger > 0 and weaker >= config.MIN_SIDE_CONTRAST * stronger
+
+
+
 def find_pair(image, threshold_factor, cache):
     """
     Sucht mit EINER Schwelle nach dem Linienpaar.
@@ -1436,6 +1529,12 @@ def find_pair(image, threshold_factor, cache):
 
     else:
         candidates = detect_lines(binary)
+
+    # Nur Bänder, die auf beiden Seiten heller sind (siehe is_two_sided)
+    candidates = [
+        line for line in candidates
+        if is_two_sided(cache["gray"], line)
+    ]
 
     print_details(f"\nGefundene Linienkandidaten: {len(candidates)}")
 

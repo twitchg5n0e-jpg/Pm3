@@ -8,6 +8,7 @@ daten/
 key.pem
 cert.pem
 
-# Ausgabe von tests/fotos_marker.py --bilder und tests/optik_genauigkeit.py --bilder
+# Ausgabe von tests/fotos_marker.py --bilder, tests/optik_genauigkeit.py --bilder und tests/linien_training.py --bilder
 tests/fotos_marker_bilder/
 tests/optik_bilder/
+tests/training_bilder/
