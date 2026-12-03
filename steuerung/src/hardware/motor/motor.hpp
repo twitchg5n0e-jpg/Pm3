@@ -24,5 +24,8 @@ void stop();
 
 bool laeuft();  // true = Motor dreht gerade
 bool fehler();  // true = DRV8434S meldet FAULT (Uebertemperatur, Ueberstrom ...)
+// true = Motor hat selbst angehalten, weil der Treiber FAULT meldete (auch wenn FAULT inzwischen wieder weg ist).
+// Gilt bis zum naechsten start().
+bool wegenFehlerGestoppt();
 
 }  // namespace motor

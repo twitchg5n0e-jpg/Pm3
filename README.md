@@ -20,7 +20,9 @@ Auf dem Pi, im Projektordner:
 ```
 
 Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung bestätigen.
-Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/main.cpp`).
+Beenden mit `Ctrl+C` (oder `kill` auf `start.sh`): Ein laufender Test wird noch gespeichert. Befehle können auch
+direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/main.cpp`). Läuft die Steuerung schon, bricht ein
+zweiter Start mit «Port 7000 belegt» ab, damit nie zwei Programme dieselben Pins bedienen.
 
 ## Ordner
 
@@ -31,7 +33,7 @@ Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden 
 | `steuerung/simulation/` | simulierte Hardware (Motor, Wägezelle, Endschalter) zum Testen ohne Prüfstand: `SIM=1 ./start.sh` |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |
 | `webserver/kamera.py` | 4 ArUco-Marker finden, Bild entzerren (fester Massstab 10 px/mm) |
-| `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`) |
+| `webserver/linienmessung.py` | Linienabstand im entzerrten Bild messen (benutzt `LineDetection/`). Sucht helle oder dunkle Striche, je nach der am Handy gewählten Farbe der Probe |
 | `webserver/cpp_verbindung.py` | Verbindung zu C++ (TCP 7000), verbindet sich nach Abbruch selbst neu |
 | `web/index.html` | **Handy-Seite**: Eingabe, Kamera, Live-Messung, Ergebnis |
 | `LineDetection/` | Linienerkennung (auch allein mit Testbildern nutzbar: `python main.py --image ...`) |
@@ -83,10 +85,20 @@ Handy (web/index.html)
 - **CSV** (`daten/messungen/`, Handy: «CSV + Diagramme (ZIP)»): oben die Blöcke PROBE, EINSTELLUNGEN und ERGEBNIS (`Name;Wert;Einheit`), darunter MESSDATEN mit Spaltennamen und Einheiten. `;` getrennt, Dezimalpunkt, UTF-8 mit BOM (öffnet sich in Excel direkt). Eine Messung wird nie überschrieben: bei gleichem Namen entsteht `name_2.csv`.
 - **Diagramme** (Handy: «Diagramme ansehen», und im ZIP; `webserver/diagramme.py`): Seite 1 Spannung–Dehnung mit E-Modul-Gerade, Rp0.2, Rm und Bruch plus alle Werte aus der CSV, Seite 2 Kraft–Weg, Kraft–Zeit, Dehnung–Zeit, Spannung–Zeit. Wird jedes Mal frisch aus der CSV gezeichnet.
 
+## Probe und Markierungen
+
+- Erlaubt sind **helle Proben mit dunklen Strichen** und **dunkle Proben mit hellen Strichen**. Am Handy wird die **Farbe der Probe** gewählt (Schwarz = helle Striche, Weiss = dunkle Striche); der Webserver gibt sie an die Linienerkennung weiter, und die sucht nur diese Art. Das braucht halb so viel Rechenzeit und findet weniger falsche Paare. Ist die Farbe falsch gewählt, wird meist gar kein Paar gefunden: das Handy meldet dann «Farbe der Probe, Licht und Kamera prüfen». Ohne Angabe (z. B. `LineDetection/` allein mit Testbildern) findet die Erkennung es selbst heraus (`MODE = "AUTO"` in `LineDetection/config.py`).
+- Die Striche müssen sich deutlich von der Probe abheben (mindestens etwa 30 % dunkler bzw. heller), gerade und gleich dick sein. Farbige Striche zählen nur, wenn sie in allen Farbkanälen dunkel (bzw. hell) sind: Schwarz/Weiss ist am sichersten.
+- In den vier Marker-Feldern des entzerrten Bildes wird nicht nach Linien gesucht.
+
 ## Ohne Prüfstand testen
 
 - Ganzer Ablauf ohne Hardware: `SIM=1 ./start.sh`. Motor, Wägezelle und Endschalter sind dann simuliert (`steuerung/simulation/gpio_simulation.cpp`), alles andere ist das echte Programm. Läuft auf jedem Linux-Rechner, auch am Laptop oder auf einem Pi 5. Die simulierte Probe verhält sich wie PLA (Typ 5A, 4 × 2 mm: 0.3 mm Spiel, E = 3000 MPa, Bruch bei 3 % Dehnung und ca. 380 N). Das Handy muss zwei ruhende Linien zwischen den Markern sehen (z. B. auf Papier). Ohne echte Probe rechnet die Simulation die Dehnung der simulierten Probe zum gemessenen Linienabstand dazu (`SIM_DEHNUNG=1`, setzt `start.sh` bei `SIM=1` selbst), so kommt der Test mit den Standardwerten in etwa 45 s zum Bruch. Mit echter, gedehnter Probe oder von Hand auseinandergezogenen Linien: `SIM=1 SIM_DEHNUNG=0 ./start.sh`.
 - Automatische Prüfung der Steuerung (ohne Handy, spielt Webserver und Kamera selbst): `python3 tests/pruefablauf.py` – 8 Abläufe (Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt …) und Vergleich der Kennwerte mit der simulierten Probe. Vorher `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build`.
 - Genauigkeit der Linienmessung: `python3 tests/optik_aufloesung.py` (künstliche Bilder, Rauschen und Fehler in µm).
+- Dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schwarze Striche auf weiss, weisse Striche auf schwarz; schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG): `python3 tests/optik_genauigkeit.py`.
+- Echte Handyfotos auf dem Markerblatt 180 × 267 mm (16 Stück, hartes Seitenlicht, verschiedene Blickwinkel): `python3 tests/fotos_marker.py`. Das grosse Blatt gehört nur zu diesen Testfotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py`.
+- Linienerkennung mit den Testfotos, je als Original und als Negativ: `cd LineDetection && python3 test_messung.py`.
+- Linienerkennung und Backtracking **trainieren**: `python3 tests/linien_training.py` stellt die Zahlen in `LineDetection/config.py` an 800 künstlichen Bildern mit bekanntem Abstand ein (4-mm- und 10-mm-Proben, bunt, Schatten, Klemmen, Glanz, Massstab daneben, Unschärfe, JPEG). Eine Änderung zählt nur, wenn sie auch auf Bildern hilft, die das Training nicht kennt, und alle echten Testfotos weiter stimmen. Dauert mit 8 Kernen 1–2 Stunden; `--bewerten` bewertet nur die aktuelle `config.py` (1 min), `--probelauf` prüft in 2 min, ob alles läuft. Mit `--verfolgung` werden stattdessen die Werte der Verfolgung (`TRACK_*`) an nachgestellten Zugversuchen trainiert: je 30 Bilder bis 5 % Dehnung, mit Kamera-Zittern, Flackern und JPEG (etwa 30 min). Die gefundenen Werte von Hand in `config.py` eintragen. Die mit «Trainiert» markierten Werte dort stammen daraus.
 - Handy-Seite allein: `web/index.html?demo` über einen Webserver öffnen, simuliert einen Zugversuch.
 - Webserver am Laptop ohne Zertifikat: `venv/bin/python webserver/server.py --http` (die Kamera geht dann nicht, Safari verlangt HTTPS).

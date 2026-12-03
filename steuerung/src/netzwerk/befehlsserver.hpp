@@ -13,8 +13,8 @@
 
 namespace befehlsserver {
 
-// Server starten. false = z. B. Port schon belegt (laeuft das Programm schon?).
-// Das Programm laeuft dann trotzdem, nur ohne Befehle vom Handy.
+// Server starten. false = z. B. Port schon belegt (laeuft das Programm schon?). main.cpp beendet sich dann,
+// damit nie zwei Steuerungen dieselben Pins bedienen.
 bool starten(unsigned short port);
 
 // Naechster Befehl aus dem Netz, "" = keiner da. Nimmt dabei auch neue Verbindungen an.

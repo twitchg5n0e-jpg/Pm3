@@ -30,6 +30,24 @@ import main as _linien          # noqa: E402
 _config.PRINT_DETAILS = False                       # sonst Dutzende Zeilen pro Bild im Terminal
 _config.SHOW_INTERMEDIATE_IMAGES = False            # keine eigenen Fenster (die macht server.py)
 _config.MM_PER_PIXEL = 1 / kamera.PIXEL_PRO_MM      # Massstab des entzerrten Bildes
+_config.MODE = "AUTO"                               # beide Arten suchen, bis das Handy die Farbe meldet
+
+# In den vier Ecken des entzerrten Bildes liegen die ArUco-Marker. Ihr schwarz-weisses Muster enthält
+# längliche Felder, die wie ein Linienpaar aussehen können: dort keine Linien suchen.
+_ECKE = kamera.ARUCO_GROESSE_MM / kamera.AUSSEN_MM  # Anteil der Bildbreite, den ein Marker belegt
+_config.IGNORE_REGIONS = [(0, 0, _ECKE, _ECKE), (1 - _ECKE, 0, 1, _ECKE),
+                          (0, 1 - _ECKE, _ECKE, 1), (1 - _ECKE, 1 - _ECKE, 1, 1)]
+
+# Farbe der Probe (Handy: "Farbe der Probe", Befehl "set farbe"). Auf einer schwarzen Probe sind die Striche
+# hell, auf einer weissen dunkel. Ist die Farbe bekannt, wird nur diese Art gesucht: halb so viel Rechenzeit
+# und nur ein Drittel der falschen Paare (gemessen mit tests/linien_training.py).
+KONTRASTART = {"schwarz": "WHITE_ON_BLACK", "weiss": "BLACK_ON_WHITE"}
+
+
+def probenfarbe(farbe):
+    """Farbe der Probe vom Handy übernehmen: 'schwarz' oder 'weiss', sonst werden beide Arten gesucht.
+    Gilt für alle Handys, wie die Einstellungen in C++ (es gibt nur einen Prüfstand)."""
+    _config.MODE = KONTRASTART.get(farbe, "AUTO")
 
 
 class Linienmessung:
@@ -49,6 +67,13 @@ class Linienmessung:
     def bestaetigt(self):
         """True, sobald der Benutzer ein Paar bestätigt hat (bis neu())."""
         return self.tracker["confirmed"]
+
+    @property
+    def art(self):
+        """Was für eine Probe erkannt wurde: 'schwarz auf weiss', 'weiss auf schwarz' oder None."""
+        if not self.paar:
+            return None
+        return "weiss auf schwarz" if self.paar[0].get("mode") == "WHITE_ON_BLACK" else "schwarz auf weiss"
 
     @property
     def bereit(self):

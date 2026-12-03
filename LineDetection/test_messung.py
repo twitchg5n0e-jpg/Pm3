@@ -4,6 +4,11 @@ Testet die Linienerkennung mit dem Demo-Bild und allen Testbildern.
 Die Sollwerte wurden von Hand nachgemessen (Mittelachsen der beiden
 schwarzen Markierungen, Abstand in Pixel bei voller Auflösung).
 
+Jedes Bild wird zweimal geprüft: so wie es ist (helle Probe, dunkle
+Striche) und als Negativ (dunkle Probe, helle Striche). Die
+Erkennung muss die Kontrastart selbst herausfinden (MODE = "AUTO")
+und in beiden Fällen denselben Abstand messen.
+
 Starten mit:
 python test_messung.py
 """
@@ -38,11 +43,23 @@ EXPECTED_DISTANCES = {
 }
 
 
-def run_tests():
+def run_tests(inverted=False):
+    """
+    inverted=False: Bilder wie sie sind (dunkle Striche, helle Probe)
+    inverted=True: Negativ der Bilder (helle Striche, dunkle Probe)
+    """
 
     folder = os.path.dirname(os.path.abspath(__file__))
 
     failed = 0
+
+    if inverted:
+        expected_mode = "WHITE_ON_BLACK"
+        print("Negativ (helle Striche auf dunkler Probe):")
+
+    else:
+        expected_mode = "BLACK_ON_WHITE"
+        print("Original (dunkle Striche auf heller Probe):")
 
     for name, (expected, tolerance) in EXPECTED_DISTANCES.items():
 
@@ -60,6 +77,9 @@ def run_tests():
                 failed += 1
                 continue
 
+        if inverted:
+            image = 255 - image
+
         start = time.time()
 
         # Ausgaben der Erkennung unterdrücken
@@ -75,7 +95,11 @@ def run_tests():
 
         error = distance - expected
 
-        if abs(error) <= tolerance:
+        if pair[0]["mode"] != expected_mode:
+            status = "FEHLER (falsche Kontrastart erkannt)"
+            failed += 1
+
+        elif abs(error) <= tolerance:
             status = "OK"
 
         else:
@@ -186,11 +210,17 @@ def run_tracking_tests():
 
 if __name__ == "__main__":
 
+    config.MODE = "AUTO"
+
     measurement_ok = run_tests()
+
+    print()
+
+    inverted_ok = run_tests(inverted=True)
 
     print()
 
     tracking_ok = run_tracking_tests()
 
-    if not (measurement_ok and tracking_ok):
+    if not (measurement_ok and inverted_ok and tracking_ok):
         raise SystemExit(1)
