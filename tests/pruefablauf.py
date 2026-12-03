@@ -51,13 +51,17 @@ def erwartete_kennwerte():
     n, sx, sy = len(xs), sum(xs), sum(ys)
     sxx, sxy = sum(x * x for x in xs), sum(x * y for x, y in zip(xs, ys))
     e = (n * sxy - sx * sy) / (n * sxx - sx * sx)
-    # Rp0.2: Schnitt mit der verschobenen Geraden
-    eps = 0.002
-    while spannung(eps) > e * (eps - 0.002):
-        eps += 1e-6
-    rp = spannung(eps) if eps < BRUCH_DEHNUNG else 0
     return {"e_modul_mpa": e, "rm_mpa": spannung(BRUCH_DEHNUNG), "bruchdehnung_prozent": BRUCH_DEHNUNG * 100,
-            "rp02_mpa": rp, "fmax_n": spannung(BRUCH_DEHNUNG) * QUERSCHNITT_MM2}
+            "rp02_mpa": rp02(e), "fmax_n": spannung(BRUCH_DEHNUNG) * QUERSCHNITT_MM2}
+
+
+def rp02(e_modul):
+    """Rp0.2 der simulierten Probe: Schnitt der Kurve mit der um 0.2 % verschobenen Geraden der Steigung e_modul.
+    0 = kein Schnitt vor dem Bruch."""
+    eps = 0.002
+    while spannung(eps) > e_modul * (eps - 0.002):
+        eps += 1e-6
+    return spannung(eps) if eps < BRUCH_DEHNUNG else 0
 
 
 class Steuerung:
@@ -219,8 +223,15 @@ async def main():
                f"{dauer:.1f} s")
         # E-Modul: bei 5 um Rauschen streut er von Test zu Test um ca. +-6 % (Fenster 0.2 % Dehnung = 40 um)
         e_toleranz = max(0.03, 2.5 * 0.06 * OPTIK_RAUSCHEN_MM / 0.005)
-        # Rp0.2 haengt am E-Modul (Steigung der verschobenen Geraden) und streut darum mit
+        # Rp0.2 haengt am E-Modul: Die verschobene Gerade hat seine Steigung. Ein um 12 % zu grosser E-Modul (noch
+        # in seiner Toleranz) gibt richtig gerechnet ein um 18 % zu kleines Rp0.2. Darum wird Rp0.2 mit dem Wert
+        # verglichen, der zum gemessenen E-Modul gehoert; den E-Modul selbst prueft die Schleife unten.
+        # (In 7 Laeufen lag Rp0.2 so innerhalb von +-9 %, gegen den wahren Wert bei -18 ... +6 %.)
         rp_toleranz = max(0.05, 0.15 * OPTIK_RAUSCHEN_MM / 0.005)
+        e_ist, rp_ist = k.get("e_modul_mpa", 0), k.get("rp02_mpa", 0)
+        rp_soll = rp02(e_ist) if e_ist > 0 else erwartet["rp02_mpa"]
+        pruefe(f"rp02_mpa {rp_ist:.2f} (soll {rp_soll:.2f} beim gemessenen E-Modul, +-{rp_toleranz * 100:.0f} %)",
+               abs(rp_ist - rp_soll) <= rp_toleranz * rp_soll)
         # Bruchdehnung: Der letzte Punkt vor dem Bruch liegt bis zu einen Messtakt (0.1 s) vor dem Bruch, und sein Weg
         # kommt aus dem letzten Kamerabild davor (hier alle 1/BILDER_PRO_S + 0.05 s; die Kamera-Simulation sieht Start
         # und Umschalten zudem etwas spaeter). So lange dehnt sich die Probe weiter: Die Bruchdehnung ist darum bis zu
@@ -231,8 +242,7 @@ async def main():
         ist, soll = k.get("bruchdehnung_prozent", 0), erwartet["bruchdehnung_prozent"]
         pruefe(f"bruchdehnung_prozent {ist:.2f} (soll {soll - verzug - rauschen:.2f} ... {soll + rauschen:.2f})",
                soll - verzug - rauschen <= ist <= soll + rauschen)
-        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02),
-                                     ("e_modul_mpa", e_toleranz), ("rp02_mpa", rp_toleranz)]:
+        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02), ("e_modul_mpa", e_toleranz)]:
             ist, soll = k.get(schluessel, 0), erwartet[schluessel]
             if soll == 0:
                 pruefe(f"{schluessel}: nicht bestimmbar", ist == 0, f"ist {ist:.2f}")
