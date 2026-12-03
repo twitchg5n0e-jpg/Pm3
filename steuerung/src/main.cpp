@@ -358,11 +358,6 @@ static void ergebnisMelden() {
     if (test.bruch) std::snprintf(teil, sizeof teil, " · Bruch bei %.2f %% (%.2f MPa)", test.bruchDehnung, test.bruchSpannung);
     else std::snprintf(teil, sizeof teil, " · kein Bruch");
     text += teil;
-    
-    if (test.rp02 > 0) {
-        std::snprintf(teil, sizeof teil, " · Rp0.2 %.2f MPa", test.rp02);
-        text += teil;
-    }
     if (test.fmaxOhneKamera || test.bruchOhneKamera) text += " · Dehnung unsicher (Kamera fehlte)";
     std::printf("   ERGEBNIS: %s\n", text.c_str());
     meldungSenden("ergebnis", text);
@@ -708,9 +703,19 @@ static void testStoppen(const std::string& grund) {
     wechsle(Zustand::AUSWERTEN);
 }
 
-
-
 // AUSWERTEN: Bruchwerte bestimmen. Den E-Modul rechnet Python.
+// Fmax, Rm und die Dehnung bei Fmax sind schon bekannt (kraftPruefen() bei jedem Kraftwert)
+static void kennwerteBerechnen() {
+    // Bruch: letzter Punkt, der noch ueber der Bruchschwelle lag (der Punkt danach ist schon der Abfall)
+    if (test.bruch) {
+        for (auto p = test.reihe.rbegin(); p != test.reihe.rend(); ++p)
+            if (p->kraft >= test.maxKraft * einstellung::BRUCH_KRAFT_ANTEIL) {
+                test.bruchSpannung = p->spannung;
+                test.bruchDehnung = p->dehnung;
+                break;
+            }
+    }
+}
 
 // AUSWERTEN: ganze CSV mit Ergebnis schreiben
 static void datenExportieren() {
