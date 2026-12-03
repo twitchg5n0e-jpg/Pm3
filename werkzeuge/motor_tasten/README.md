@@ -3,8 +3,9 @@
 Einzelnes Testprogramm für Motor (DRV8434S) und Wägezelle (HX711), unabhängig vom Hauptprogramm in `steuerung/`.
 
 **Aktueller Stand:** Die Steuerung mit den Up/Down-Tastern (GPIO 9 / 11) ist auskommentiert. Der Motor dreht
-abwechselnd `TAKT_S` Sekunden rechts und links, bis `Ctrl+C`. Die Wägezelle wird dabei die ganze Zeit gelesen
-und ausgegeben (beim Start wird tariert).
+abwechselnd `TAKT_S` Sekunden rechts und links, bis `Ctrl+C`. Am Endschalter in Drehrichtung hält er an und dreht
+gleich in die andere Richtung (wie in `steuerung/`: rechts → GPIO 25, links → GPIO 16). Die Wägezelle wird dabei die
+ganze Zeit gelesen und ausgegeben (beim Start wird tariert). Beim Beenden wird der Treiber ausgeschaltet.
 
 ## Struktur
 ```
@@ -29,5 +30,5 @@ make clean  # Build löschen
 Einstellungen (Richtung, Geschwindigkeit, SPI, Dehnmessstreifen) stehen oben in `src/motor_tasten.cpp`.
 
 **Achtung:** Die Pins sind dort noch einmal eingetragen. Sie müssen zu `steuerung/src/hardware/pins.hpp` passen
-(STEP 17, DIR 27, FAULT 22, SLP 4, SPI 5/6/13/26, HX711 23/24). Wird dort etwas geändert, auch hier ändern.
+(STEP 17, DIR 27, FAULT 22, SLP 4, SPI 5/6/13/26, HX711 23/24, Endschalter 25/16). Wird dort etwas geändert, auch hier ändern.
 Das Programm nicht gleichzeitig mit `./start.sh` laufen lassen: beide steuern dieselben Pins.

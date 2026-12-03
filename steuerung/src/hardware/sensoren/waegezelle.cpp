@@ -33,12 +33,20 @@ std::optional<int32_t> Waegezelle::rohwertLesen() {
         gpio::warteUs(pins::HX711_TAKT_US);
         if (i < 24) wert = (wert << 1) | (gpio::lesen(pins::PIN_HX711_DOUT) ? 1u : 0u);
         gpio::schreiben(pins::PIN_HX711_SCK, false);
-        // Hat Linux den Prozess hier unterbrochen, war SCK evtl. zu lange HIGH: Der HX711 ist dann
-        // im Power-Down (SCK LOW weckt ihn wieder) und die Bits sind unbrauchbar -> verwerfen.
-        if (std::chrono::steady_clock::now() - flanke > std::chrono::microseconds(50))
+        // Hat Linux den Prozess hier unterbrochen, war SCK evtl. zu lange HIGH: Die Bits sind dann unbrauchbar
+        // -> verwerfen. Lag die Pause aber erst nach dem LOW, steckt der HX711 noch mitten im Auslesen und naehme
+        // die naechsten Takte als Rest dieses Werts (und als Wahl von Kanal/Verstaerkung). Darum ihn in jedem Fall
+        // einmal abschalten (SCK > 60 us HIGH) und neu wecken: dann beginnt er sauber mit Kanal A, Verstaerkung 128.
+        if (std::chrono::steady_clock::now() - flanke > std::chrono::microseconds(50)) {
+            schlafen();
+            aufwachen();
             return std::nullopt;
+        }
         gpio::warteUs(pins::HX711_TAKT_US);
     }
+
+    // Groesster bzw. kleinster Wert des ADC: Die Kraft liegt ausserhalb des Messbereichs (siehe uebersteuert())
+    uebersteuert_ = wert == 0x7FFFFFu || wert == 0x800000u;
 
     // 24-Bit-Zweierkomplement auf 32 Bit erweitern.
     if (wert & 0x800000u) wert |= 0xFF000000u;

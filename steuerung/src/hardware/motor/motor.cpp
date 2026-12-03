@@ -65,7 +65,21 @@ void einschalten() {
 // ============================================================================
 std::thread       motorThread;
 std::atomic<bool> sollLaufen{false};
+std::atomic<bool> wegenFault{false};   // Motor hat selbst wegen FAULT angehalten (gilt bis zum naechsten start())
 bool              eingeschaltet = false;
+
+// Wartet us Mikrosekunden (aktiv, fuer gleichmaessige Schritte). Lange Pausen (sehr kleine Geschwindigkeit)
+// in Stuecken, und dazwischen schauen, ob stop() gerufen wurde: sonst wartete stop() eine halbe Schrittperiode.
+// false = stop() wurde gerufen.
+bool warten(double us) {
+    constexpr double STUECK_US = 1000;
+    for (; us > STUECK_US; us -= STUECK_US) {
+        if (!sollLaufen) return false;
+        gpio::warteUs(STUECK_US);
+    }
+    gpio::warteUs(us);
+    return true;
+}
 
 void schleife(char richtung, double periodeUs) {
     const bool rechts = (richtung == 'r' || richtung == 'R');
@@ -75,15 +89,19 @@ void schleife(char richtung, double periodeUs) {
     while (sollLaufen) {
         if (!gpio::lesen(pins::PIN_FAULT)) {                // FAULT ist aktiv LOW
             std::puts("FEHLER: DRV8434S meldet FAULT – Motor gestoppt.");
+            wegenFault = true;  // merken: ein kurzer FAULT-Puls ist vorbei, bis main.cpp nachschaut
             break;
         }
         if (rechts ? endschalter::rechts() : endschalter::links()) {
             std::printf("Endschalter %s erreicht – Motor gestoppt.\n", rechts ? "rechts" : "links");
             break;
         }
-        gpio::schreiben(pins::PIN_STEP, true);  gpio::warteUs(periodeUs / 2);
-        gpio::schreiben(pins::PIN_STEP, false); gpio::warteUs(periodeUs / 2);
+        gpio::schreiben(pins::PIN_STEP, true);
+        if (!warten(periodeUs / 2)) break;
+        gpio::schreiben(pins::PIN_STEP, false);
+        if (!warten(periodeUs / 2)) break;
     }
+    gpio::schreiben(pins::PIN_STEP, false);
     sollLaufen = false;
 }
 
@@ -106,6 +124,7 @@ void start(char richtung, double periodeUs) {
     stop();
     if (periodeUs < pins::SCHRITT_PERIODE_MIN_US) periodeUs = pins::SCHRITT_PERIODE_MIN_US;  // nie zu schnell
     if (!eingeschaltet) { einschalten(); eingeschaltet = true; }
+    wegenFault = false;
     sollLaufen = true;
     motorThread = std::thread(schleife, richtung, periodeUs);
 }
@@ -118,5 +137,7 @@ void stop() {
 bool laeuft() { return sollLaufen; }
 
 bool fehler() { return eingeschaltet && !gpio::lesen(pins::PIN_FAULT); }
+
+bool wegenFehlerGestoppt() { return wegenFault; }
 
 }  // namespace motor

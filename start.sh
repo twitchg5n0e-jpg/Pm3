@@ -61,4 +61,14 @@ for ip in $(hostname -I); do
 done
 
 # --- 5. Steuerung (CSV-Dateien landen in daten/messungen/) ---
-"steuerung/build/$PROGRAMM"
+# Im Hintergrund, aber mit dem Terminal als Eingabe (<&0): So kann diese Shell ein "kill" an start.sh an die
+# Steuerung weitergeben. Liefe sie im Vordergrund, kaeme der trap erst nach ihrem Ende dran, und nach einem kill
+# liefe die Steuerung ohne Webserver weiter (und bediente beim naechsten Start die Pins doppelt).
+"steuerung/build/$PROGRAMM" <&0 &
+STEUERUNG=$!
+trap 'kill -TERM $STEUERUNG 2>/dev/null' INT TERM HUP
+# Ein Signal beendet "wait" vorzeitig: dann weiter warten, bis die Steuerung den Test gespeichert hat und fertig ist
+STATUS=0
+wait $STEUERUNG || STATUS=$?
+while kill -0 $STEUERUNG 2>/dev/null; do STATUS=0; wait $STEUERUNG || STATUS=$?; done
+exit $STATUS

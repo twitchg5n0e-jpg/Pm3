@@ -11,6 +11,9 @@
 //   Zeit gelesen – im Stillstand und während der Motor fährt.
 //   Beim Start wird tariert (Nullwert), danach Ausgabe alle DMS_AUSGABE_MS.
 //
+//   Endschalter wie in steuerung/: rechts drehen hält am rechten (GPIO25),
+//   links drehen am linken (GPIO16). Beim Beenden wird der Treiber abgeschaltet.
+//
 // Kompilieren:  g++ -O2 -std=c++17 -o motor_tasten motor_tasten.cpp
 // Starten:      ./motor_tasten          (Beenden mit Ctrl+C)
 //
@@ -30,6 +33,7 @@ constexpr int STEP = 17, DIR = 27, FAULT = 22;
 constexpr int SLP = 4;                        // DRV8434S SLP (Pi-Pin 7): HIGH = Treiber wach
 constexpr int TASTER_UP = 9, TASTER_DOWN = 11;
 constexpr int HX_DOUT = 23, HX_SCK = 24;      // HX711 (Dehnmessstreifen)
+constexpr int END_RECHTS = 25, END_LINKS = 16; // Endschalter nach GND, interner Pull-up: betätigt = LOW
 
 // ---------------- Einstellungen ----------------
 constexpr int DIR_HOCH = 1;               // fährt der Motor falsch herum? -> 0
@@ -205,10 +209,14 @@ static Richtung gewuenschteRichtung() {
 
 static bool faultOk() { return gpio.read(FAULT) == 1; }   // FAULT ist low-aktiv
 
+// Endschalter in Drehrichtung betätigt? (HOCH = rechts -> rechter Endschalter)
+static bool amEndschalter(Richtung r) { return gpio.read(r == HOCH ? END_RECHTS : END_LINKS) == 0; }
+
 int main() {
     if (!gpio.open()) return 1;
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
+    std::signal(SIGHUP, onSignal);            // SSH-Verbindung weg: auch sauber beenden (Treiber aus)
 
     gpio.output(STEP); gpio.output(DIR);
     gpio.output(SLP, 0); warteUs(1000);       // Treiber kurz schlafen legen = Register-Reset
@@ -217,6 +225,9 @@ int main() {
     // gpio.input(TASTER_UP, Gpio::DOWN);     // Tastersteuerung auskommentiert
     // gpio.input(TASTER_DOWN, Gpio::DOWN);
     gpio.input(FAULT, Gpio::UP);
+    gpio.input(END_RECHTS, Gpio::UP);
+    gpio.input(END_LINKS, Gpio::UP);
+    warteUs(10);                              // Pull-ups kurz wirken lassen
     if (DMS_AKTIV) {
         gpio.output(HX_SCK, 0);                       // SCK low = HX711 aktiv
         gpio.input(HX_DOUT, Gpio::UP);                // nicht angeschlossen -> "nicht bereit"
@@ -252,7 +263,7 @@ int main() {
 
             double periode = PERIODE_START_US;
             long schritte = 0;
-            while (laufen && gewuenschteRichtung() == r && faultOk()) {
+            while (laufen && gewuenschteRichtung() == r && faultOk() && !amEndschalter(r)) {
                 gpio.write(STEP, 1); warteUs(periode / 2);
                 gpio.write(STEP, 0); warteUs(periode / 2);
                 dmsPoll();                                // DMS auch während der Fahrt
@@ -288,19 +299,25 @@ int main() {
         double periode = PERIODE_START_US > zielPeriode ? PERIODE_START_US : zielPeriode;
         long schritte = 0;
         auto ende = std::chrono::steady_clock::now() + std::chrono::duration<double>(TAKT_S);
-        while (laufen && faultOk() && std::chrono::steady_clock::now() < ende) {
+        while (laufen && faultOk() && !amEndschalter(r) && std::chrono::steady_clock::now() < ende) {
             gpio.write(STEP, 1); warteUs(periode / 2);
             gpio.write(STEP, 0); warteUs(periode / 2);
             dmsPoll();                                    // DMS auch während der Fahrt
             if (periode > zielPeriode) { periode *= RAMPE; if (periode < zielPeriode) periode = zielPeriode; }
             ++schritte;
         }
-        std::printf("Stopp nach %ld Schritten.\n", schritte);
+        std::printf("Stopp nach %ld Schritten%s.\n", schritte, amEndschalter(r) ? " (Endschalter)" : "");
+        // Gar nicht gefahren (z. B. beide Endschalter gedrückt oder falsch verdrahtet): kurz warten, sonst wechselt
+        // die Schleife ohne Pause hin und her und füllt das Terminal
+        if (schritte == 0) usleep(500000);
 
-        r = (r == HOCH) ? RUNTER : HOCH;                  // Richtung wechseln
+        r = (r == HOCH) ? RUNTER : HOCH;                  // Richtung wechseln (auch gleich nach dem Endschalter)
     }
 
+    // Motor aus: Endstufe ab (kein Haltestrom mehr, Motor und Treiber werden sonst warm) und Treiber schlafen legen
     gpio.write(STEP, 0);
-    std::puts("\nBeendet.");
+    if (SPI_AKTIV) drvWrite(0x04, drvRead(0x04) & 0x7F);   // CTRL2: EN_OUT aus
+    gpio.write(SLP, 0);
+    std::puts("\nBeendet, Treiber aus.");
     return 0;
 }

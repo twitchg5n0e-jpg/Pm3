@@ -20,7 +20,9 @@ Auf dem Pi, im Projektordner:
 ```
 
 Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung bestätigen.
-Beenden mit `Ctrl+C`. Befehle können auch direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/main.cpp`).
+Beenden mit `Ctrl+C` (oder `kill` auf `start.sh`): Ein laufender Test wird noch gespeichert. Befehle können auch
+direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/main.cpp`). Läuft die Steuerung schon, bricht ein
+zweiter Start mit «Port 7000 belegt» ab, damit nie zwei Programme dieselben Pins bedienen.
 
 ## Ordner
 

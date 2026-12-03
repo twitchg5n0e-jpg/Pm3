@@ -95,7 +95,9 @@ void hx711Takt(bool hoch) {
     hx711AbbruchPruefen();
     if (hoch && !sckPegel) {   // steigende Flanke: naechstes Bit an DOUT
         if (taktNr == 0) {     // erster Takt: die Kraft als Rohwert festhalten (Newton -> Zaehlwert)
-            const auto wert = static_cast<int32_t>(ROHWERT_OHNE_LAST + kraftDerProbe() / pins::WAEGEZELLE_FAKTOR_N);
+            // Wie der echte ADC: ausserhalb des Messbereichs bleibt der Wert am Anschlag (0x7FFFFF bzw. 0x800000)
+            const double zaehlwert = ROHWERT_OHNE_LAST + kraftDerProbe() / pins::WAEGEZELLE_FAKTOR_N;
+            const auto wert = static_cast<int32_t>(std::clamp(zaehlwert, -8388608.0, 8388607.0));
             rohwert = static_cast<uint32_t>(wert) & 0xFFFFFFu;
         }
         doutPegel = taktNr < 24 && ((rohwert >> (23 - taktNr)) & 1u);   // hoechstes Bit zuerst

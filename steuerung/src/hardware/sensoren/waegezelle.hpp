@@ -44,7 +44,12 @@ public:
     void schlafen();
     void aufwachen();
 
+    // true = der letzte Rohwert war der groesste oder kleinste Wert des ADC: Die wahre Kraft liegt ausserhalb des
+    // Messbereichs und kann viel groesser sein, als der umgerechnete Wert zeigt (Ueberlast).
+    bool uebersteuert() const { return uebersteuert_; }
+
 private:
+    bool uebersteuert_ = false;
     int32_t nullpunkt_ = 0;       // Rohwert ohne Last (Tara)
     double faktor_;               // N pro Rohwert-Einheit
     std::deque<double> verlauf_;  // letzte Messwerte fuer den gleitenden Mittelwert

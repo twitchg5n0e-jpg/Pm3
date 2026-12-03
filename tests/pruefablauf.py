@@ -221,7 +221,17 @@ async def main():
         e_toleranz = max(0.03, 2.5 * 0.06 * OPTIK_RAUSCHEN_MM / 0.005)
         # Rp0.2 haengt am E-Modul (Steigung der verschobenen Geraden) und streut darum mit
         rp_toleranz = max(0.05, 0.15 * OPTIK_RAUSCHEN_MM / 0.005)
-        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02), ("bruchdehnung_prozent", 0.05),
+        # Bruchdehnung: Der letzte Punkt vor dem Bruch liegt bis zu einen Messtakt (0.1 s) vor dem Bruch, und sein Weg
+        # kommt aus dem letzten Kamerabild davor (hier alle 1/BILDER_PRO_S + 0.05 s; die Kamera-Simulation sieht Start
+        # und Umschalten zudem etwas spaeter). So lange dehnt sich die Probe weiter: Die Bruchdehnung ist darum bis zu
+        # ca. 0.17 % kleiner (20 mm/min auf 50 mm), nie groesser. Dazu das Rauschen der Kamera (2 Sigma).
+        # (Vorher +-5 % = +-0.15 %: in je 8 Laeufen mit altem und neuem C++ lag sie bei 2.85 ... 3.01 %.)
+        verzug = v / 60 / FREIE_LAENGE_MM * 100 * (0.1 + 1 / BILDER_PRO_S + 0.05 + 0.03)
+        rauschen = 2 * OPTIK_RAUSCHEN_MM / L0_MM * 100
+        ist, soll = k.get("bruchdehnung_prozent", 0), erwartet["bruchdehnung_prozent"]
+        pruefe(f"bruchdehnung_prozent {ist:.2f} (soll {soll - verzug - rauschen:.2f} ... {soll + rauschen:.2f})",
+               soll - verzug - rauschen <= ist <= soll + rauschen)
+        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02),
                                      ("e_modul_mpa", e_toleranz), ("rp02_mpa", rp_toleranz)]:
             ist, soll = k.get(schluessel, 0), erwartet[schluessel]
             if soll == 0:

@@ -39,6 +39,7 @@
 //   set egeschwindigkeit <mm/min>  (Geschwindigkeit bis zum Ende des E-Modul-Bereichs, 0 = gleich wie sonst)
 //   weiter | zurueck | eingespannt | bestaetigen | marker 0|1 | linien 0|1 | optik <mm> | start | stopp
 //   quittieren | nothalt
+//   (Gross/klein egal, "stop" = "stopp". Zahlen auch mit Komma: "2,5" = 2.5)
 //
 // Ueber das Netz gehen Zeilen mit JSON zurueck (der Webserver gibt sie unveraendert ans Handy):
 //   {"zustand": "BEREIT", "kraft": 0.0, "weg": 0.0, "dehnung": 0.0}   Zustand und Messwerte (5x pro Sekunde,
@@ -61,12 +62,15 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -85,7 +89,10 @@ constexpr char ZUG_RICHTUNG = 'r';                // Motor dreht beim Ziehen rec
 constexpr double MESSFREQUENZ_HZ = 10;            // so oft pro Sekunde wird gemessen (= Messrate des HX711,
                                                   // schneller gibt nur doppelte Kraftwerte)
 constexpr double MESSFREQUENZ_MAX_HZ = 50;        // hoechstens so oft
+constexpr double MESSFREQUENZ_MIN_HZ = 1;         // mindestens so oft
 constexpr double GESCHWINDIGKEIT_MM_MIN = 5;      // Zuggeschwindigkeit, wenn nichts eingegeben wird
+constexpr double GESCHWINDIGKEIT_MIN_MM_MIN = 0.01;  // langsamer geht nicht (ein Schritt dauert dann schon 3.75 s)
+constexpr std::size_t NAME_MAX_ZEICHEN = 100;     // laengere Namen werden gekuerzt (der Name wird ein Dateiname)
 // Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
@@ -161,7 +168,9 @@ struct Eingabe {
 // Die aktuellen Messwerte. Werden in jedem Durchlauf neu gelesen.
 struct Messwerte {
     double kraftRoh = 0;          // Kraft von der Waegezelle (N)
+    double kraftVorher = 0;       // der Kraftwert davor (N)
     double kraftNull = 0;         // Kraft beim Nullen, wird abgezogen
+    bool uebersteuert = false;    // ADC der Waegezelle am Anschlag: die wahre Kraft ist ausserhalb des Messbereichs
     Uhr::time_point kraftZeit;    // wann der letzte Kraftwert kam
 
     bool optikDa = false;         // schon ein Wert von der Kamera da?
@@ -171,6 +180,11 @@ struct Messwerte {
 
     // Kraft seit dem Nullen
     double kraft() const { return kraftRoh - kraftNull; }
+
+    // Kleinere bzw. groessere der letzten zwei Kraefte seit dem Nullen. Bruch, Vorkraft und negative Kraft gelten
+    // erst, wenn beide Werte sie zeigen: Ein einzelner gestoerter Wert der Waegezelle soll keinen Test beenden.
+    double kleinereKraft() const { return std::min(kraftRoh, kraftVorher) - kraftNull; }
+    double groessereKraft() const { return std::max(kraftRoh, kraftVorher) - kraftNull; }
 
     // Ist der letzte Kamerawert noch frisch? (sonst: Kamera verdeckt, Marker oder Linien nicht gefunden)
     bool optikAktuell() const {
@@ -199,6 +213,8 @@ struct Test {
     double dehnungBeiMaxKraft = 0;                                     // Dehnung bei Hoechstkraft (%)
     double bruchSpannung = 0, bruchDehnung = 0;                        // letzter Punkt vor dem Bruch
     double rp02 = 0;                                                   // Dehngrenze Rp0.2 (MPa), 0 = nicht bestimmbar
+    bool fmaxOhneKamera = false, bruchOhneKamera = false;              // Fmax bzw. Bruch kam, als die Kamera fehlte:
+                                                                       // die Dehnung dazu ist nur der letzte Wert davor
     std::string grund;                                                 // warum der Test aufgehoert hat
     std::ofstream csv;                                                 // offene CSV-Datei
     std::string csvDatei;                                              // Name der CSV-Datei
@@ -227,15 +243,30 @@ static std::string befehlHolen() {
     // Laeuft das Programm ohne Terminal (stdin = /dev/null), meldet poll() immer "lesbar" und read()
     // liefert sofort 0 Bytes. Dann das Terminal nicht mehr fragen, sonst kaeme das Netz nie dran.
     static bool terminal = true;
+    // Angefangene Zeile aus dem Terminal. Nur ganze Zeilen werden zu Befehlen: Wartete das Programm hier auf das
+    // Enter (z. B. "stopp" mit Ctrl+D statt Enter abgeschickt), stuende die ganze Schleife, waehrend der Motor
+    // weiterlaeuft – ohne Kraftgrenze, Bruch-Erkennung und Endschalter-Meldung.
+    static std::string zeile;
     pollfd pfd{STDIN_FILENO, POLLIN, 0};  // Timeout 0: nur nachschauen, nicht warten
     if (terminal && poll(&pfd, 1, 0) > 0 && (pfd.revents & (POLLIN | POLLHUP))) {
-        std::string zeile;
-        char ch;
-        ssize_t n = 0;
-        while ((n = ::read(STDIN_FILENO, &ch, 1)) == 1 && ch != '\n') zeile += ch;
-        // Ende von stdin (0) oder stdin nicht lesbar (-1, z. B. "nohup" macht stdin nur schreibbar)
-        if (n <= 0 && zeile.empty()) terminal = false;
-        else return zeile;
+        char block[256];
+        const ssize_t n = ::read(STDIN_FILENO, block, sizeof block);   // liest nur, was schon da ist
+        if (n <= 0) {
+            // Ende von stdin (0) oder stdin nicht lesbar (-1, z. B. "nohup" macht stdin nur schreibbar).
+            // Im Terminal ist 0 nur Ctrl+D: danach kann man weiter tippen.
+            if (n < 0 || !isatty(STDIN_FILENO)) terminal = false;
+            if (!zeile.empty()) zeile += '\n';   // ein letzter Befehl ohne Enter gilt trotzdem
+        } else {
+            zeile.append(block, static_cast<std::size_t>(n));
+            // keine endlos lange Zeile sammeln (so lang ist kein Befehl)
+            if (zeile.size() > 4096 && zeile.find('\n') == std::string::npos) zeile.clear();
+        }
+    }
+    const auto ende = zeile.find('\n');
+    if (ende != std::string::npos) {
+        std::string befehl = zeile.substr(0, ende);
+        zeile.erase(0, ende + 1);
+        return befehl;
     }
     return befehlsserver::befehlHolen();
 }
@@ -337,6 +368,7 @@ static void ergebnisMelden() {
         std::snprintf(teil, sizeof teil, " · Rp0.2 %.2f MPa", test.rp02);
         text += teil;
     }
+    if (test.fmaxOhneKamera || test.bruchOhneKamera) text += " · Dehnung unsicher (Kamera fehlte)";
     std::printf("   ERGEBNIS: %s\n", text.c_str());
     meldungSenden("ergebnis", text);
 
@@ -359,17 +391,48 @@ static void ergebnisMelden() {
 static void werteAktualisieren(Waegezelle& waage) {
     if (!waage.bereit()) return;
     if (const auto kraft = waage.kraftLesen()) {
+        werte.kraftVorher = werte.kraftRoh;
         werte.kraftRoh = *kraft;
+        werte.uebersteuert = waage.uebersteuert();
         werte.kraftZeit = Uhr::now();
     }
+}
+
+// Text in Kleinbuchstaben ("Stopp" -> "stopp")
+static std::string klein(std::string text) {
+    for (char& ch : text) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return text;
+}
+
+// Liest das naechste Wort als Zahl. Das ganze Wort muss eine Zahl sein: "2,5" gilt als 2.5, "5abc" gilt nicht
+// (mit "in >> wert" gaebe "2,5" still 2 und "abc" still 0). Sonst false und ziel bleibt wie es war.
+static bool leseZahl(std::istringstream& in, double& ziel) {
+    std::string wort;
+    if (!(in >> wort)) return false;
+    std::replace(wort.begin(), wort.end(), ',', '.');
+    char* ende = nullptr;
+    const double wert = std::strtod(wort.c_str(), &ende);
+    if (ende == wort.c_str() || *ende != '\0' || !std::isfinite(wert)) return false;
+    ziel = wert;
+    return true;
 }
 
 // Liest eine Zahl, die groesser als 0 sein muss. Sonst false und ziel bleibt wie es war.
 static bool lesePositiv(std::istringstream& in, double& ziel) {
     double wert = 0;
-    if (!(in >> wert) || !(wert > 0)) return false;
+    if (!leseZahl(in, wert) || !(wert > 0)) return false;
     ziel = wert;
     return true;
+}
+
+// Erlaubter Bereich fuer die Hinweise, z. B. "0.01 bis 75 mm/min"
+static std::string bereich(double von, double bis, const char* einheit) {
+    char text[64];
+    std::snprintf(text, sizeof text, "%g bis %g %s", von, bis, einheit);
+    return text;
+}
+static std::string geschwindigkeitsBereich() {
+    return bereich(einstellung::GESCHWINDIGKEIT_MIN_MM_MIN, einstellung::GESCHWINDIGKEIT_MAX_MM_MIN, "mm/min");
 }
 
 // Ungueltige Einstellung: melden und merken. Weiter geht es erst, wenn sie gueltig neu gesetzt wird. Sonst liefe
@@ -384,11 +447,14 @@ static void abgelehnt(const std::string& was, const std::string& text) {
 static void setBefehl(std::istringstream& in) {
     std::string was;
     in >> was;
+    was = klein(was);
     if (eingabe.ungueltig == was) eingabe.ungueltig.clear();  // wird neu gesetzt (ist es wieder falsch: abgelehnt())
     if (was == "name") {
         eingabe.nameOk = static_cast<bool>(in >> probe.name);
         for (char& ch : probe.name)  // Sonderzeichen ersetzen, weil der Name ein Dateiname wird
             if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '-') ch = '_';
+        // Zu lange Dateinamen gehen nicht (Linux: hoechstens 255 Zeichen), der Test startete dann ohne CSV
+        if (probe.name.size() > einstellung::NAME_MAX_ZEICHEN) probe.name.resize(einstellung::NAME_MAX_ZEICHEN);
     } else if (was == "probe") {  // nur uebernehmen, wenn alle drei Masse gueltig sind
         Probe neu = probe;
         eingabe.probeOk = lesePositiv(in, neu.laenge) && lesePositiv(in, neu.breite) && lesePositiv(in, neu.dicke);
@@ -404,30 +470,34 @@ static void setBefehl(std::istringstream& in) {
     } else if (was == "maxdehnung") {  // Grenze in % Dehnung (bezogen auf die gemessene Messlaenge)
         eingabe.maxWegOk = lesePositiv(in, parameter.maxDehnung);
         if (!eingabe.maxWegOk) hinweisMelden("Ungueltige max. Dehnung: muss > 0 sein");
-    } else if (was == "maxkraft") {
-        double kraft = 0;
-        in >> kraft;
-        parameter.maxKraft = kraft > 0 ? kraft : 0;
+    } else if (was == "maxkraft") {  // 0 = keine Grenze
+        double kraft = -1;
+        if (leseZahl(in, kraft) && kraft >= 0) parameter.maxKraft = kraft;
+        else abgelehnt(was, "Ungueltige max. Kraft (0 = keine Grenze)");
     } else if (was == "geschwindigkeit") {  // mm/min, wird ueber pins::WEG_PRO_SCHRITT_MM in Schritte umgerechnet
         double v = 0;
-        if (lesePositiv(in, v) && v <= einstellung::GESCHWINDIGKEIT_MAX_MM_MIN) parameter.geschwindigkeit = v;
-        else abgelehnt(was, "Ungueltige Geschwindigkeit (hoechstens " +
-                            std::to_string(static_cast<int>(einstellung::GESCHWINDIGKEIT_MAX_MM_MIN)) + " mm/min)");
+        if (lesePositiv(in, v) && v >= einstellung::GESCHWINDIGKEIT_MIN_MM_MIN &&
+            v <= einstellung::GESCHWINDIGKEIT_MAX_MM_MIN)
+            parameter.geschwindigkeit = v;
+        else abgelehnt(was, "Ungueltige Geschwindigkeit (" + geschwindigkeitsBereich() + ")");
     } else if (was == "egeschwindigkeit") {  // 0 = aus
         double v = -1;
-        if ((in >> v) && v >= 0 && v <= einstellung::GESCHWINDIGKEIT_MAX_MM_MIN) parameter.geschwindigkeitE = v;
-        else abgelehnt(was, "Ungueltige E-Modul-Geschwindigkeit (0 bis " +
-                            std::to_string(static_cast<int>(einstellung::GESCHWINDIGKEIT_MAX_MM_MIN)) + " mm/min)");
+        if (leseZahl(in, v) && (v == 0 || (v >= einstellung::GESCHWINDIGKEIT_MIN_MM_MIN &&
+                                           v <= einstellung::GESCHWINDIGKEIT_MAX_MM_MIN)))
+            parameter.geschwindigkeitE = v;
+        else abgelehnt(was, "Ungueltige E-Modul-Geschwindigkeit (0 = aus, sonst " + geschwindigkeitsBereich() + ")");
     } else if (was == "vorkraft") {
         double f = -1;
-        if ((in >> f) && f >= 0 && f < einstellung::UEBERLAST_N) parameter.vorkraft = f;
+        if (leseZahl(in, f) && f >= 0 && f < einstellung::UEBERLAST_N) parameter.vorkraft = f;
         else abgelehnt(was, "Ungueltige Vorkraft");
     } else if (was == "messfrequenz") {
         double f = 0;
-        if (lesePositiv(in, f) && f <= einstellung::MESSFREQUENZ_MAX_HZ) parameter.messfrequenz = f;
-        else abgelehnt(was, "Ungueltige Messfrequenz");
+        if (lesePositiv(in, f) && f >= einstellung::MESSFREQUENZ_MIN_HZ && f <= einstellung::MESSFREQUENZ_MAX_HZ)
+            parameter.messfrequenz = f;
+        else abgelehnt(was, "Ungueltige Messfrequenz (" +
+                            bereich(einstellung::MESSFREQUENZ_MIN_HZ, einstellung::MESSFREQUENZ_MAX_HZ, "Hz") + ")");
     } else {
-        ereignisMelden("Unbekannte Einstellung: " + was);
+        ereignisMelden("Unbekannte Einstellung: " + was.substr(0, 40));
     }
 }
 
@@ -449,6 +519,8 @@ static bool klemmenPositionieren() {
 
 // KAMERA: Darf der Test starten? (bestaetigt, Marker im Bild und frischer Linienabstand)
 static bool startPruefen() {
+    // Auch in KAMERA kann noch "set" kommen (z. B. eine zu hohe Geschwindigkeit): sonst liefe der Test mit dem alten Wert
+    if (!eingabePruefen()) return false;
     if (!eingabe.bestaetigt) return hinweisMelden("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
     if (einstellung::MARKER_NOETIG && !eingabe.marker) return hinweisMelden("Die 4 Marker sind nicht im Bild"), false;
     // Auch der letzte Abstand muss frisch sein: Kommt von der Kamera nichts mehr (Video auf dem Handy
@@ -479,9 +551,13 @@ static void testStarten() {
 
     // CSV-Datei anlegen. Eine alte Messung mit demselben Namen wird nie ueberschrieben:
     // dann heisst die neue name_2.csv, name_3.csv, ...
-    std::filesystem::create_directories(einstellung::ORDNER_MESSUNGEN);
+    // Mit error_code: Ein Fehler (z. B. keine Schreibrechte) beendet so nicht das ganze Programm, sondern der Test
+    // laeuft ohne CSV (Meldung unten).
+    std::error_code fehler;
+    std::filesystem::create_directories(einstellung::ORDNER_MESSUNGEN, fehler);
     std::string name = probe.name;
-    for (int nr = 2; std::filesystem::exists(std::string(einstellung::ORDNER_MESSUNGEN) + "/" + name + ".csv"); ++nr)
+    for (int nr = 2;
+         std::filesystem::exists(std::string(einstellung::ORDNER_MESSUNGEN) + "/" + name + ".csv", fehler); ++nr)
         name = probe.name + "_" + std::to_string(nr);
     test.csvDatei = std::string(einstellung::ORDNER_MESSUNGEN) + "/" + name + ".csv";
     meldungSenden("csv", name);  // das Handy laedt die Datei spaeter unter diesem Namen herunter
@@ -527,7 +603,7 @@ static void kameraUeberwachen() {
 // (das Spiel in den Klemmen ist keine Dehnung der Probe). true = Vorkraft jetzt erreicht.
 static bool vorlauf() {
     werte.optikNull = werte.optik;
-    if (werte.kraft() < parameter.vorkraft) return false;
+    if (werte.kleinereKraft() < parameter.vorkraft) return false;
     test.vorkraftErreicht = true;
     test.messlaenge = messlaengeJetzt();
     test.start = test.naechsteMessung = Uhr::now();  // Zeit 0 = Vorkraft erreicht
@@ -556,9 +632,7 @@ static Messpunkt messdatenSpeichern() {
     p.spannung = probe.spannungMPa(p.kraft);
 
     test.reihe.push_back(p);
-    test.maxKraft = std::max(test.maxKraft, p.kraft);
-    test.maxSpannung = std::max(test.maxSpannung, p.spannung);
-    test.maxDehnung = std::max(test.maxDehnung, p.dehnung);
+    test.maxDehnung = std::max(test.maxDehnung, p.dehnung);   // Hoechstkraft: kraftPruefen()
     // std::endl schreibt sofort auf die Karte (sonst bleiben einige hundert Punkte im Puffer und sind bei
     // einem Absturz, Stromausfall oder kill weg). Bei hoechstens 50 Punkten pro Sekunde kein Problem.
     if (test.csv.is_open())
@@ -584,22 +658,39 @@ static void geschwindigkeitUmschalten(const Messpunkt& p) {
     ereignisMelden(text);
 }
 
-// PRUEFUNG: Soll der Test wegen der Kraft aufhoeren (Grenze oder Bruch)? Gibt den Grund zurueck, "" = weitermachen.
-// Braucht keinen Kamerawert, darum auch in Luecken der Kamera.
-static std::string kraftGrenzePruefen(double kraft) {
+// PRUEFUNG nach der Vorkraft: Hoechstkraft nachfuehren und pruefen, ob der Test wegen der Kraft aufhoeren soll
+// (Grenze oder Bruch). Laeuft bei jedem Wert der Waegezelle, nicht nur bei den Messpunkten: Sonst kaemen Kraftgrenze
+// und Bruch bei kleiner Messfrequenz zu spaet, und Fmax fehlte, wenn die Kamera gerade keinen Abstand liefert.
+// Gibt den Grund zurueck, "" = weitermachen.
+static std::string kraftPruefen() {
+    const double kraft = werte.kraft();
+    // Ein Wert zaehlt fuer Fmax nur, wenn der Wert davor mindestens halb so gross war (BRUCH_KRAFT_ANTEIL): So setzt
+    // ein einzelner Ausreisser nach oben Fmax hoechstens auf das Doppelte des Werts davor, und die normalen Werte
+    // danach sehen nicht wie ein Bruch aus.
+    if (kraft > test.maxKraft && kraft * einstellung::BRUCH_KRAFT_ANTEIL <= werte.kraftVorher - werte.kraftNull) {
+        test.maxKraft = kraft;
+        test.maxSpannung = probe.spannungMPa(kraft);
+        test.dehnungBeiMaxKraft = werte.weg() / test.messlaenge * 100;
+        test.fmaxOhneKamera = !werte.optikAktuell();
+    }
+    // Die Kraftgrenze gilt schon beim ersten Wert darueber: lieber einmal zu frueh aufhoeren als zu spaet (bei
+    // 20 mm/min steigt die Kraft der Probe in der Simulation um 16 N pro Wert). Ein Bruch dagegen erst, wenn ihn
+    // beide letzten Werte zeigen: Ein einzelner gestoerter Wert (z. B. 0 N) wuerde sonst jeden Test beenden.
     if (parameter.maxKraft > 0 && kraft >= parameter.maxKraft) return "Max. Kraft erreicht";
-    if (test.maxKraft >= einstellung::BRUCH_MIN_KRAFT_N && kraft < test.maxKraft * einstellung::BRUCH_KRAFT_ANTEIL) {
+    if (test.maxKraft >= einstellung::BRUCH_MIN_KRAFT_N &&
+        werte.groessereKraft() < test.maxKraft * einstellung::BRUCH_KRAFT_ANTEIL) {
         test.bruch = true;
+        test.bruchOhneKamera = !werte.optikAktuell();   // der letzte Messpunkt ist dann von vor der Luecke
         return "Bruch erkannt";
     }
     return "";
 }
 
-// PRUEFUNG: Soll der Test aufhoeren? Gibt den Grund zurueck, "" = weitermachen.
+// PRUEFUNG: Soll der Test wegen der Dehnung oder des Wegs aufhoeren? Gibt den Grund zurueck, "" = weitermachen.
 static std::string grenzePruefen(const Messpunkt& p) {
     if (parameter.maxDehnung > 0 && p.dehnung >= parameter.maxDehnung) return "Max. Dehnung erreicht";
     if (parameter.maxWeg > 0 && p.weg >= parameter.maxWeg) return "Max. Weg erreicht";
-    return kraftGrenzePruefen(p.kraft);
+    return "";
 }
 
 // PRUEFUNG, Vorlauf: Hier laufen die Grenzen oben noch nicht (es gibt noch keine Dehnung). Ohne diese Pruefung
@@ -672,9 +763,7 @@ static void kennwerteBerechnen() {
     const double spannungProS = steigung(zeit, spannung), dehnungProS = steigung(zeit, dehnung);
     test.eModul = (zeit.size() >= 5 && dehnungProS > 0) ? spannungProS / dehnungProS : 0;  // 0 = zu wenig Punkte
 
-    // Dehnung bei Hoechstkraft (Rm = maxSpannung ist schon bekannt)
-    for (const Messpunkt& p : test.reihe)
-        if (p.kraft >= test.maxKraft) { test.dehnungBeiMaxKraft = p.dehnung; break; }
+    // Fmax, Rm und die Dehnung bei Fmax sind schon bekannt (kraftPruefen() bei jedem Kraftwert)
 
     // Bruch: letzter Punkt, der noch ueber der Bruchschwelle lag (der Punkt danach ist schon der Abfall)
     if (test.bruch) {
@@ -688,9 +777,14 @@ static void kennwerteBerechnen() {
 
     // Rp0.2: wo die Kurve die um 0.2 % verschobene E-Modul-Gerade schneidet (linear interpoliert).
     // Mit der geglaetteten Dehnung, sonst schneidet schon ein Ausreisser der Kamera die Gerade zu frueh.
+    // Nur bis zum Punkt mit der hoechsten Kraft: Bei einer sproeden Probe kommt danach schon der Bruch, und der
+    // Abfall der Kraft schnitte die Gerade auch (Rp0.2 waere ein Wert mitten im Bruch statt "nicht bestimmbar").
     if (test.eModul > 0) {
+        const auto hoechster = std::max_element(r.begin(), r.end(),
+                                                [](const Messpunkt& a, const Messpunkt& b) { return a.kraft < b.kraft; });
+        const std::size_t bisFmax = static_cast<std::size_t>(hoechster - r.begin()) + 1;
         double vorher = 0;  // Abstand Kurve - Gerade beim vorherigen Punkt
-        for (std::size_t i = 0; i < r.size(); ++i) {
+        for (std::size_t i = 0; i < bisFmax; ++i) {
             const double abstand = r[i].spannung - test.eModul * (glatt[i] - einstellung::RP_VERSATZ_PROZENT) / 100;
             if (i > 0 && glatt[i] > einstellung::RP_VERSATZ_PROZENT && vorher > 0 && abstand <= 0) {
                 const double t = vorher / (vorher - abstand);
@@ -731,6 +825,15 @@ std::string zahl(double wert, int stellen) {
 std::string grenze(double wert, int stellen) { return wert > 0 ? zahl(wert, stellen) : "keine"; }
 std::string oderNichtBestimmbar(double wert, int stellen) { return wert > 0 ? zahl(wert, stellen) : "nicht bestimmbar"; }
 
+// Eingegebener Text fuer eine Zelle: ";" verschoebe die Spalten und '"' bringt Excel durcheinander. Faengt er mit
+// = + - @ an, waere er fuer Excel eine Formel: dann ein ' davor.
+std::string zelle(std::string text) {
+    std::replace(text.begin(), text.end(), ';', ',');
+    std::replace(text.begin(), text.end(), '"', '\'');
+    if (!text.empty() && std::string("=+-@").find(text[0]) != std::string::npos) text.insert(0, "'");
+    return text;
+}
+
 // Spalten der Messdaten: Name, Einheit, wie der Wert aus dem Messpunkt kommt, Nachkommastellen
 struct Spalte {
     const char* name;
@@ -753,18 +856,21 @@ void block(std::ostream& aus, const char* titel, const std::vector<Zeile>& zeile
 }
 
 // Ganze Datei (neu) schreiben. mitKennwerte = false bei Abbruch wegen Fehler (keine Auswertung).
+// Zuerst in eine neue Datei, die dann die alte ersetzt: Geht beim Schreiben etwas schief (z. B. Karte voll), bleibt
+// die Datei mit den Messpunkten aus dem Test erhalten.
 void schreiben(bool mitKennwerte) {
     if (test.csv.is_open()) test.csv.close();
-    std::ofstream aus(test.csvDatei, std::ios::trunc);
+    const std::string neu = test.csvDatei + ".neu";
+    std::ofstream aus(neu, std::ios::trunc);
     if (!aus) return ereignisMelden("CSV kann nicht geschrieben werden: " + test.csvDatei);
 
     aus << "\xEF\xBB\xBF";   // UTF-8-BOM: Excel zeigt sonst "Ã¼" statt "ü"
     aus << "Zugprüfung – Prüfprotokoll\n\n";
     block(aus, "PROBE", {
-        {"Prüfung", probe.name, ""},
+        {"Prüfung", zelle(probe.name), ""},
         {"Datum", test.datum, ""},
-        {"Material", probe.material, ""},
-        {"Farbe", probe.farbe, ""},
+        {"Material", zelle(probe.material), ""},
+        {"Farbe", zelle(probe.farbe), ""},
         {"Probenlänge", zahl(probe.laenge, 2), "mm"},
         {"Breite", zahl(probe.breite, 2), "mm"},
         {"Dicke", zahl(probe.dicke, 2), "mm"},
@@ -789,6 +895,8 @@ void schreiben(bool mitKennwerte) {
         {"Dehnung bei Fmax", zahl(test.dehnungBeiMaxKraft, 3), "%"},
         {"Grösste Dehnung", zahl(test.maxDehnung, 3), "%"},
     };
+    if (test.fmaxOhneKamera || test.bruchOhneKamera)
+        ergebnis.push_back({"Hinweis", "Dehnung bei Fmax/Bruch unsicher: Kamera lieferte da keinen Linienabstand", ""});
     if (mitKennwerte) {
         ergebnis.push_back({"Bruch", test.bruch ? "ja" : "nein", ""});
         if (test.bruch) {
@@ -805,6 +913,15 @@ void schreiben(bool mitKennwerte) {
     for (const auto& sp : MESS_SPALTEN) aus << sp.einheit << (&sp == std::end(MESS_SPALTEN) - 1 ? "\n" : ";");
     for (const auto& p : test.reihe)
         for (const auto& sp : MESS_SPALTEN) aus << zahl(p.*sp.feld, sp.stellen) << (&sp == std::end(MESS_SPALTEN) - 1 ? "\n" : ";");
+
+    aus.close();
+    std::error_code fehler;
+    if (aus) std::filesystem::rename(neu, test.csvDatei, fehler);
+    if (!aus || fehler) {
+        std::filesystem::remove(neu, fehler);
+        return ereignisMelden("CSV konnte nicht fertig geschrieben werden (Karte voll?), nur die Messpunkte sind in " +
+                              test.csvDatei);
+    }
     ereignisMelden("CSV gespeichert: " + test.csvDatei);
 }
 
@@ -818,7 +935,9 @@ static void datenExportieren() {
 
 // Gibt es einen Fehler? Gibt die Ursache zurueck, "" = alles gut.
 static std::string fehlerPruefen() {
-    if (std::fabs(werte.kraftRoh) > einstellung::UEBERLAST_N) return "Kraft zu gross (Ueberlast)";
+    // uebersteuert: Der ADC ist am Anschlag, die wahre Kraft kann viel groesser sein. Mit dem Faktor in pins.hpp liegt
+    // der Anschlag unter UEBERLAST_N: ohne diese Pruefung kaeme die Ueberlast nie.
+    if (werte.uebersteuert || std::fabs(werte.kraftRoh) > einstellung::UEBERLAST_N) return "Kraft zu gross (Ueberlast)";
     if (Uhr::now() - werte.kraftZeit > std::chrono::milliseconds(einstellung::WAEGEZELLE_AUSFALL_MS))
         return "Waegezelle antwortet nicht";
     if (motor::fehler()) return "Motortreiber meldet FAULT";
@@ -837,6 +956,22 @@ static void fehlerAusloesen(const std::string& ursache) {
     wechsle(Zustand::FEHLER);
 }
 
+// Alle Befehle (erstes Wort einer Zeile). Ein anderes Wort wird als unbekannt gemeldet.
+constexpr const char* BEFEHLE[] = {"set",   "weiter", "zurueck", "eingespannt", "bestaetigen", "marker",
+                                   "linien", "optik", "start",   "stopp",       "quittieren",  "nothalt"};
+
+// Erstes Wort der Zeile als Befehl. Gross/klein egal, "stop" = "stopp": Sonst liefe nach "Stopp" oder "stop" im
+// Terminal der Test einfach weiter, ohne jede Meldung.
+static std::string befehlLesen(std::istringstream& in) {
+    std::string befehl;
+    in >> befehl;
+    befehl = klein(befehl);
+    if (befehl == "stop") befehl = "stopp";
+    if (!befehl.empty() && std::find(std::begin(BEFEHLE), std::end(BEFEHLE), befehl) == std::end(BEFEHLE))
+        hinweisMelden("Unbekannter Befehl: " + befehl.substr(0, 40));
+    return befehl;
+}
+
 // =============================================================================
 // Hauptprogramm
 // =============================================================================
@@ -846,15 +981,24 @@ int main() {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     std::signal(SIGHUP, onSignal);
+    // Liest niemand mehr die Ausgabe (z. B. "./start.sh | tee log" und tee ist schon beendet), soll printf nur
+    // einen Fehler liefern, statt das Programm mitten im Test zu beenden.
+    std::signal(SIGPIPE, SIG_IGN);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);  // Ausgaben sofort zeigen
+
+    // Zuerst den Port belegen, noch bevor die Hardware angefasst wird: Ist er schon belegt, laeuft die Steuerung
+    // wohl schon. Zwei Programme an denselben Pins (Motor, HX711) wuerden sich gegenseitig stoeren.
+    if (!befehlsserver::starten(einstellung::BEFEHL_PORT)) {
+        std::fprintf(stderr, "Port %u belegt – laeuft die Steuerung schon? Zuerst das andere Programm beenden.\n",
+                     einstellung::BEFEHL_PORT);
+        return 1;
+    }
 
     try {
         // Waegezelle einschalten und auf 0 setzen (ohne Last!)
         Waegezelle waage;
         if (!waage.tarieren()) std::puts("WARNUNG: HX711 antwortet nicht – Verkabelung pruefen.");
         werte.kraftZeit = Uhr::now();
-        if (!befehlsserver::starten(einstellung::BEFEHL_PORT))
-            std::printf("WARNUNG: Port %u belegt – keine Befehle vom Handy, nur Terminal.\n", einstellung::BEFEHL_PORT);
         std::printf("Bereit. Zustand %s – Befehle eintippen + Enter, Ctrl+C = Ende\n", zustandName(zustand));
 
         while (laufen) {
@@ -864,8 +1008,7 @@ int main() {
 
             // --- 2. Befehl holen. Erstes Wort = Befehl, der Rest = Werte (z. B. "set probe 50 10 2") ---
             std::istringstream in(befehlHolen());
-            std::string befehl;
-            in >> befehl;
+            const std::string befehl = befehlLesen(in);
 
             // --- 3. Befehle, die in jedem Zustand gehen ---
             if (befehl == "set") {
@@ -912,6 +1055,11 @@ int main() {
                     break;
 
                 case Zustand::NULLEN:  // nur einmal: Kraft auf 0 setzen, Test starten, Motor an
+                    if (befehl == "stopp") {  // kam gleich nach "start": den Test gar nicht erst beginnen
+                        ereignisMelden("Start abgebrochen");
+                        wechsle(Zustand::KAMERA);
+                        break;
+                    }
                     sensorenNullen();
                     testStarten();
                     motor::start(einstellung::ZUG_RICHTUNG, Pruefparameter::schrittPeriodeUs(parameter.startGeschwindigkeit()));
@@ -922,31 +1070,31 @@ int main() {
                     kameraUeberwachen();
                     if (befehl == "stopp") testStoppen("Abgebrochen");
                     else if (!motor::laeuft()) {  // Motor hat selbst angehalten: Treiberfehler oder Endschalter
-                        if (motor::fehler()) fehlerAusloesen("Motortreiber meldet FAULT");
+                        // Auch ein kurzer FAULT, der schon wieder weg ist (sonst hiesse es "Endschalter erreicht")
+                        if (motor::fehler() || motor::wegenFehlerGestoppt()) fehlerAusloesen("Motortreiber meldet FAULT");
                         else testStoppen("Endschalter erreicht");
                     }
                     else if (kameraZuLangeWeg()) testStoppen("Abgebrochen: Kamera liefert keinen Linienabstand");
                     else if (!test.vorkraftErreicht) {  // noch keine Messpunkte
                         const std::string grund = vorlaufGrenzePruefen();
-                        if (werte.kraft() < -einstellung::KRAFT_NEGATIV_N)
+                        if (werte.groessereKraft() < -einstellung::KRAFT_NEGATIV_N)
                             fehlerAusloesen("Kraft negativ im Vorlauf – Waegezelle verpolt?");
                         else if (!grund.empty()) testStoppen(grund);
                         else vorlauf();
                     }
-                    else if (messtaktFaellig()) {
-                        if (!werte.optikAktuell()) {
-                            // Kamerawert zu alt: der Weg ist gerade unbekannt. Keinen Punkt speichern (sonst stuende
-                            // in der CSV ein senkrechter Strich: Weg fest, Kraft steigt), aber Kraftgrenze und Bruch
-                            // pruefen. Nach KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
-                            const std::string grund = kraftGrenzePruefen(werte.kraft());
-                            if (!grund.empty()) testStoppen(grund);
-                        } else {
+                    else {
+                        // Kraftgrenze und Bruch bei jedem Kraftwert, auch wenn gerade kein Messpunkt dran ist
+                        std::string grund = kraftPruefen();
+                        // Ist der Kamerawert zu alt, ist der Weg gerade unbekannt: dann keinen Punkt speichern (sonst
+                        // stuende in der CSV ein senkrechter Strich: Weg fest, Kraft steigt). Nach
+                        // KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
+                        if (grund.empty() && messtaktFaellig() && werte.optikAktuell()) {
                             const Messpunkt p = messdatenSpeichern();
                             geschwindigkeitUmschalten(p);
                             statusSenden(p.kraft, p.weg);  // jeder Messpunkt ins Diagramm auf dem Handy
-                            const std::string grund = grenzePruefen(p);
-                            if (!grund.empty()) testStoppen(grund);
+                            grund = grenzePruefen(p);
                         }
+                        if (!grund.empty()) testStoppen(grund);
                     }
                     break;
 
@@ -973,10 +1121,11 @@ int main() {
         }
 
         // --- Ctrl+C: Motor aus, laufenden Test noch speichern ---
+        // (In NULLEN hat der Test noch nicht angefangen: test enthaelt noch den letzten Test, der bleibt, wie er ist.)
         std::puts("\nBeende ...");
         motor::stop();
-        if (zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG) {
-            test.grund = "Abgebrochen";
+        if (zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN) {
+            if (zustand == Zustand::PRUEFUNG) test.grund = "Abgebrochen";  // in AUSWERTEN steht der Grund schon
             kennwerteBerechnen();
             datenExportieren();
             wechsle(Zustand::ENDE);
