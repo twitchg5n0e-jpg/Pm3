@@ -27,6 +27,16 @@ ZIEL_GROESSE = AUSSEN_MM * PIXEL_PRO_MM             # Seitenlänge des entzerrte
 RAND = 100                   # so viele Pixel Rand um die Marker, wenn das Handy nur noch einen Ausschnitt schickt
 GLAETTUNG = 0.9              # Anteil der bisherigen Ecken beim Glätten (0 = nicht glätten, näher an 1 = ruhiger, aber träger)
 
+HOEHE_MM = 150                # Höhe des zugeschnittenen Bildes in mm (mittig zwischen den Markern)
+
+# Ausschnitt im Marker-Quadrat, in mm (0 = Aussenkante oben links)
+AUSSCHNITT_X0_MM = ARUCO_GROESSE_MM                  # Innenkante der linken Marker
+AUSSCHNITT_B_MM  = ARUCO_LUECKE_MM                   # bis zur Innenkante der rechten Marker
+AUSSCHNITT_Y0_MM = (AUSSEN_MM - HOEHE_MM) / 2        # mittig
+
+BREITE_PX = round(AUSSCHNITT_B_MM * PIXEL_PRO_MM)    # Grösse des neuen Bildes in Pixel
+HOEHE_PX  = round(HOEHE_MM * PIXEL_PRO_MM)
+
 # Der Detektor wird nur einmal erstellt und für jedes Bild wiederverwendet.
 # DICT_5X5_50 muss zur gedruckten Vorlage passen.
 _parameter = cv2.aruco.DetectorParameters()
@@ -85,8 +95,9 @@ class Entzerrung:
     """
 
     # Wohin die vier äussersten Marker-Ecken im entzerrten Bild kommen: in die vier Bildecken
-    _ZIEL = np.array([[0, 0], [ZIEL_GROESSE, 0], [ZIEL_GROESSE, ZIEL_GROESSE], [0, ZIEL_GROESSE]],
-                     dtype=np.float32)
+    _VERSCHIEBUNG = np.array([AUSSCHNITT_X0_MM, AUSSCHNITT_Y0_MM]) * PIXEL_PRO_MM
+    _ZIEL = (np.array([[0, 0], [ZIEL_GROESSE, 0], [ZIEL_GROESSE, ZIEL_GROESSE], [0, ZIEL_GROESSE]])
+            - _VERSCHIEBUNG).astype(np.float32)
 
     def __init__(self):
         self.glatt = None    # geglättete äussere Ecken in Video-Koordinaten, None = noch kein Bild
@@ -107,4 +118,4 @@ class Entzerrung:
         quelle_glatt = (self.glatt - [crop_x, crop_y]).astype(np.float32)        # zurück in den Ausschnitt
 
         matrix = cv2.getPerspectiveTransform(quelle_glatt, self._ZIEL)
-        return cv2.warpPerspective(bild, matrix, (ZIEL_GROESSE, ZIEL_GROESSE))
+        return cv2.warpPerspective(bild, matrix, (BREITE_PX, HOEHE_PX))
