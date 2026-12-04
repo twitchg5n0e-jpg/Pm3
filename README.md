@@ -21,7 +21,7 @@ Auf dem Pi, im Projektordner:
 
 Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung bestätigen.
 Beenden mit `Ctrl+C` (oder `kill` auf `start.sh`): Ein laufender Test wird noch gespeichert. Befehle können auch
-direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/main.cpp`). Läuft die Steuerung schon, bricht ein
+direkt im Terminal eingetippt werden (Liste oben in `steuerung/src/eingabe/befehle.hpp`). Läuft die Steuerung schon, bricht ein
 zweiter Start mit «Port 7000 belegt» ab, damit nie zwei Programme dieselben Pins bedienen.
 
 ## Ordner
@@ -29,6 +29,7 @@ zweiter Start mit «Port 7000 belegt» ab, damit nie zwei Programme dieselben Pi
 | Ordner | Inhalt |
 | --- | --- |
 | `steuerung/` | **C++-Hauptprogramm**: Zustandsmaschine, Motor, Endschalter, Wägezelle, CSV in `daten/messungen/` |
+| `steuerung/src/main.cpp` | nur die Zustandsmaschine: wann der Zustand wechselt. Alles andere liegt in `einstellungen.hpp` (Werte zum Ändern), `daten.hpp`, `eingabe/` (Befehle), `ausgabe/` (Meldungen), `messung/` (Rechnungen, CSV), `pruefung/` (Ablauf) |
 | `steuerung/src/hardware/pins.hpp` | alle Pins und Hardware-Werte an einem Ort |
 | `steuerung/simulation/` | simulierte Hardware (Motor, Wägezelle, Endschalter) zum Testen ohne Prüfstand: `SIM=1 ./start.sh` |
 | `webserver/server.py` | **Python-Webserver**: liefert die Handy-Seite, verbindet Handy, Kamera-Auswertung und C++ |

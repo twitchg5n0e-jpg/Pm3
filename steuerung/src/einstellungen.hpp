@@ -1,0 +1,44 @@
+#pragma once
+// =============================================================================
+// Einstellungen der Steuerung – hier kann man Werte aendern
+// =============================================================================
+// Pins und Werte der Hardware (Motor, Waegezelle, Endschalter) stehen in hardware/pins.hpp.
+#include <cstddef>
+
+#include "hardware/pins.hpp"
+
+namespace einstellung {
+
+constexpr char ZUG_RICHTUNG = 'r';                // Motor dreht beim Ziehen rechts ('r') oder links ('l')
+constexpr double MESSFREQUENZ_HZ = 10;            // so oft pro Sekunde wird gemessen (= Messrate des HX711,
+                                                  // schneller gibt nur doppelte Kraftwerte)
+constexpr double MESSFREQUENZ_MAX_HZ = 50;        // hoechstens so oft
+constexpr double MESSFREQUENZ_MIN_HZ = 1;         // mindestens so oft
+constexpr double GESCHWINDIGKEIT_MM_MIN = 5;      // Zuggeschwindigkeit, wenn nichts eingegeben wird
+constexpr double GESCHWINDIGKEIT_MIN_MM_MIN = 0.01;  // langsamer geht nicht (ein Schritt dauert dann schon 3.75 s)
+constexpr std::size_t NAME_MAX_ZEICHEN = 100;     // laengere Namen werden gekuerzt (der Name wird ein Dateiname)
+// Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
+constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
+constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
+constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
+constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
+constexpr double UEBERLAST_N = 1000;              // mehr Kraft -> Fehler
+constexpr double E_MODUL_BIS_PROZENT = 0.25;      // bis zu dieser Dehnung wird mit der E-Modul-Geschwindigkeit gefahren
+constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den 0.25 % Dehnung
+                                                  // der Probenlaenge braucht, immer noch keine 0.25 %, wird trotzdem
+                                                  // auf die Pruefgeschwindigkeit umgeschaltet (sonst faehrt der
+                                                  // ganze Test mit 1 mm/min, z. B. Linien auf Papier in der Simulation)
+constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 50 % der Hoechstkraft ...
+constexpr double BRUCH_MIN_KRAFT_N = 10;          // ... aber erst, wenn die Hoechstkraft mindestens so gross war
+                                                  // (sonst waere Rauschen am Anfang schon ein "Bruch")
+constexpr int KAMERA_AUSFALL_ABBRUCH_MS = 3000;   // so lange kein Linienabstand in der Pruefung -> Test abbrechen
+constexpr double VORLAUF_MAX_WEG_MM = 5;          // Vorkraft nach so viel Motorweg nicht erreicht -> Test abbrechen
+                                                  // (Probe rutscht, Klemme offen, Waegezelle falsch kalibriert)
+constexpr double KRAFT_NEGATIV_N = 5;             // im Vorlauf mehr Druck als das -> Fehler (Waegezelle verpolt?)
+constexpr bool MARKER_NOETIG = true;              // false = Test geht auch ohne Kamera
+constexpr bool LINIEN_NOETIG = true;              // false = Test geht auch ohne bestaetigtes Linienpaar
+constexpr const char* ORDNER_MESSUNGEN = "daten/messungen";   // hier werden die CSV-Dateien gespeichert
+constexpr unsigned short BEFEHL_PORT = 7000;      // TCP-Port fuer Befehle vom Webserver (gleich wie in webserver/cpp_verbindung.py)
+constexpr int STATUS_MS = 200;                    // so oft Zustand und Messwerte ans Netz (ausser in der Pruefung)
+
+}  // namespace einstellung

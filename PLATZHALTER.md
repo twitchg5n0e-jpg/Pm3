@@ -29,18 +29,18 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 
 | Was | Wo | Jetzt | Prüfen |
 | --- | --- | --- | --- |
-| Drehrichtung | `pins.hpp` Z. 38 `DIR_RECHTS` und `main.cpp` Z. 87 `ZUG_RICHTUNG` | `true`, `'r'` | Zieht der Motor bei «Test starten» die Klemmen auseinander? Sonst `DIR_RECHTS` umdrehen. Endschalter rechts muss in Zugrichtung liegen. |
+| Drehrichtung | `pins.hpp` Z. 38 `DIR_RECHTS` und `einstellungen.hpp` `ZUG_RICHTUNG` | `true`, `'r'` | Zieht der Motor bei «Test starten» die Klemmen auseinander? Sonst `DIR_RECHTS` umdrehen. Endschalter rechts muss in Zugrichtung liegen. |
 | Motorstrom | `pins.hpp` Z. 52 `STROM_PROZENT` | 50 % | Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. |
 | Höchste Schrittrate | `pins.hpp` Z. 48 `SCHRITT_PERIODE_MIN_US` | 500 µs | Bei Schrittverlust grösser machen. |
-| Überlast | `main.cpp` Z. 100 `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Zusätzlich gilt der Anschlag des HX711 als Überlast (mit dem jetzigen Faktor bei ca. 830 N). |
-| HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (Z. 73) und `MESSFREQUENZ_HZ` (`main.cpp` Z. 88) anpassen. |
+| Überlast | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Zusätzlich gilt der Anschlag des HX711 als Überlast (mit dem jetzigen Faktor bei ca. 830 N). |
+| HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (Z. 73) und `MESSFREQUENZ_HZ` (`einstellungen.hpp`) anpassen. |
 | Marker-Vorlage | `webserver/kamera.py` Z. 20–21 | Marker 30 mm, Lücke 30 mm | Die gedruckten Marker am Prüfstand nachmessen. Stimmt das Verhältnis Marker/Lücke nicht, stimmt der Linienabstand in mm nicht. |
 
 ## Noch nicht umgesetzt (TODO im Code)
 
-- **Klemmen positionieren** – `steuerung/src/main.cpp` Z. 511, `klemmenPositionieren()` gibt sofort `true` zurück.
+- **Klemmen positionieren** – `steuerung/src/pruefung/ablauf.cpp`, `klemmenPositionieren()` gibt sofort `true` zurück.
   Im Zustand EINSPANNEN fährt der Motor also noch nicht auf die Probenlänge; die Klemmen müssen von Hand stehen.
-- **Weg ohne Kamera** – `steuerung/src/main.cpp` Z. 196, `weg()`: Fällt die Kamera aus, bleibt der letzte Weg stehen
+- **Weg ohne Kamera** – `steuerung/src/daten.hpp`, `weg()`: Fällt die Kamera aus, bleibt der letzte Weg stehen
   (nach 3 s bricht der Test ab). Der Weg aus den Motorschritten wird noch nicht als Ersatz benutzt.
 - **Raspberry Pi 5** – `steuerung/src/hardware/gpio/gpio.cpp` geht nur auf dem Pi 4 (`/dev/gpiomem`, BCM2711).
   Der Pi 5 läuft nur mit `SIM=1 ./start.sh`. Gewollt: der echte Prüfstand ist der Pi 4.

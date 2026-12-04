@@ -13,7 +13,7 @@ import asyncio
 import json
 
 HOST = "127.0.0.1"   # C++ läuft auf demselben Pi
-PORT = 7000          # muss zu BEFEHL_PORT in steuerung/src/main.cpp passen
+PORT = 7000          # muss zu BEFEHL_PORT in steuerung/src/einstellungen.hpp passen
 NEU_VERSUCHEN_S = 2  # Wartezeit vor dem nächsten Verbindungsversuch
 ZEILE_MAX = 1024 * 1024   # längste Zeile von C++ (Bytes); länger = Fehler, Verbindung neu aufbauen
 SENDEN_MAX_S = 1     # so lange darf das Senden an ein Handy dauern, sonst gilt es als weg

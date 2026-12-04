@@ -1,0 +1,254 @@
+// Ablauf in den einzelnen Zustaenden (Beschreibung in ablauf.hpp)
+#include "pruefung/ablauf.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <sstream>
+
+#include "ausgabe/meldungen.hpp"
+#include "daten.hpp"
+#include "hardware/motor/motor.hpp"
+#include "messung/auswertung.hpp"
+#include "messung/csv.hpp"
+
+namespace {
+
+// Zeit pro Motorschritt (us) fuer eine Geschwindigkeit in mm/min
+double schrittPeriodeUs(double mmProMin) { return 60e6 * pins::WEG_PRO_SCHRITT_MM / mmProMin; }
+
+// Ist es Zeit fuer die naechste Messung? (z. B. alle 50 ms bei 20 Hz)
+bool messtaktFaellig() {
+    const auto jetzt = Uhr::now();
+    if (jetzt < test.naechsteMessung) return false;
+    const auto abstand = std::chrono::duration_cast<Uhr::duration>(
+        std::chrono::duration<double>(1.0 / parameter.messfrequenz));
+    test.naechsteMessung += abstand;
+    // War das Programm kurz zu langsam: verpasste Messungen nicht alle nachholen
+    if (test.naechsteMessung < jetzt) test.naechsteMessung = jetzt + abstand;
+    return true;
+}
+
+// Melden, wenn die Kamera keinen Linienabstand mehr liefert und wenn er wieder da ist.
+// Nur beim Wechsel melden, nicht in jedem Durchlauf. Der Test laeuft dabei weiter.
+void kameraUeberwachen() {
+    static bool fehlt = false;  // static: bleibt von einem Aufruf zum naechsten erhalten
+    const bool fehltJetzt = !werte.optikAktuell();
+    if (fehltJetzt == fehlt) return;
+    fehlt = fehltJetzt;
+    const std::string text = fehlt ? "Kamera: kein Linienabstand – letzter Weg wird gehalten" : "";
+    std::printf("   %s\n", fehlt ? text.c_str() : "Kamera: Linienabstand wieder da");
+    meldungen::senden("hinweis", text);  // "" = Hinweis auf dem Handy wieder loeschen
+}
+
+// Liefert die Kamera zu lange keinen Linienabstand, ist der Weg unbekannt:
+// dann laeuft der Test nicht blind weiter (max. Weg und Dehnung koennten nicht mehr geprueft werden).
+bool kameraZuLangeWeg() {
+    if (!einstellung::LINIEN_NOETIG) return false;
+    return !werte.optikDa ||
+           Uhr::now() - werte.optikZeit > std::chrono::milliseconds(einstellung::KAMERA_AUSFALL_ABBRUCH_MS);
+}
+
+// Vorlauf: Hier laufen die Grenzen der Messung noch nicht (es gibt noch keine Dehnung). Ohne diese Pruefung
+// fuehre der Motor bis zum Endschalter, wenn die Vorkraft nie kommt (z. B. Waegezelle verpolt: die Probe reisst,
+// aber es wird kein einziger Punkt gespeichert). Gibt den Grund zum Abbrechen zurueck, "" = weiter.
+std::string vorlaufGrenzePruefen() {
+    if (parameter.maxKraft > 0 && werte.kraft() >= parameter.maxKraft) return "Max. Kraft erreicht (im Vorlauf)";
+    // Im Vorlauf faehrt der Motor gleichmaessig mit der Startgeschwindigkeit, test.start ist der Start des Motors
+    const double wegMotor =
+        std::chrono::duration<double>(Uhr::now() - test.start).count() * parameter.startGeschwindigkeit() / 60;
+    if (wegMotor > einstellung::VORLAUF_MAX_WEG_MM) {
+        char text[120];
+        std::snprintf(text, sizeof text, "Abgebrochen: Vorkraft nach %.1f mm Motorweg nicht erreicht (Probe eingespannt?)",
+                      einstellung::VORLAUF_MAX_WEG_MM);
+        return text;
+    }
+    return "";
+}
+
+// Vorlauf: Bis die Vorkraft erreicht ist, wird die Dehnung laufend neu genullt
+// (das Spiel in den Klemmen ist keine Dehnung der Probe). Ist sie erreicht, beginnt die Messung.
+void vorlauf() {
+    werte.optikNull = werte.optik;
+    if (werte.kleinereKraft() < parameter.vorkraft) return;
+    test.vorkraftErreicht = true;
+    test.messlaenge = auswertung::messlaengeJetzt();
+    csv::kopfSchreiben();
+    test.start = test.naechsteMessung = Uhr::now();  // Zeit 0 = Vorkraft erreicht
+    char text[80];
+    std::snprintf(text, sizeof text, "Vorkraft %.2f N erreicht, Messlaenge L0 = %.3f mm", parameter.vorkraft,
+                  test.messlaenge);
+    meldungen::ereignis(text);
+}
+
+// Nach dem E-Modul-Bereich von der langsamen E-Modul-Geschwindigkeit auf die Pruefgeschwindigkeit
+void geschwindigkeitUmschalten(const Messpunkt& p) {
+    if (test.schnell || parameter.geschwindigkeitE <= 0) return;
+    // Weg des Motors seit der Vorkraft (faehrt bis hier konstant mit der E-Modul-Geschwindigkeit)
+    const double wegMotor = p.zeit * parameter.geschwindigkeitE / 60;
+    const bool kameraZuWenig =
+        wegMotor >= einstellung::E_MODUL_WEG_FAKTOR * einstellung::E_MODUL_BIS_PROZENT / 100 * probe.laenge;
+    if (p.dehnung < einstellung::E_MODUL_BIS_PROZENT && !kameraZuWenig) return;
+    test.schnell = true;
+    if (p.dehnung < einstellung::E_MODUL_BIS_PROZENT)
+        meldungen::hinweis("Kamera sieht kaum Dehnung: E-Modul unsicher, weiter mit Pruefgeschwindigkeit");
+    if (parameter.geschwindigkeitE == parameter.geschwindigkeit) return;
+    motor::start(einstellung::ZUG_RICHTUNG, schrittPeriodeUs(parameter.geschwindigkeit));
+    char text[80];
+    std::snprintf(text, sizeof text, "E-Modul-Bereich fertig: weiter mit %.1f mm/min", parameter.geschwindigkeit);
+    meldungen::ereignis(text);
+}
+
+// Nach der Vorkraft: Soll der Test wegen der Kraft aufhoeren (Grenze oder Bruch)? Laeuft bei jedem Wert der
+// Waegezelle, nicht nur bei den Messpunkten: Sonst kaemen Kraftgrenze und Bruch bei kleiner Messfrequenz zu spaet.
+// Gibt den Grund zurueck, "" = weitermachen.
+std::string kraftPruefen() {
+    auswertung::hoechstkraftNachfuehren();
+    // Die Kraftgrenze gilt schon beim ersten Wert darueber: lieber einmal zu frueh aufhoeren als zu spaet (bei
+    // 20 mm/min steigt die Kraft der Probe in der Simulation um 16 N pro Wert).
+    if (parameter.maxKraft > 0 && werte.kraft() >= parameter.maxKraft) return "Max. Kraft erreicht";
+    if (auswertung::bruchErkannt()) return "Bruch erkannt";
+    return "";
+}
+
+// Soll der Test wegen der Dehnung oder des Wegs aufhoeren? Gibt den Grund zurueck, "" = weitermachen.
+std::string grenzePruefen(const Messpunkt& p) {
+    if (parameter.maxDehnung > 0 && p.dehnung >= parameter.maxDehnung) return "Max. Dehnung erreicht";
+    if (parameter.maxWeg > 0 && p.weg >= parameter.maxWeg) return "Max. Weg erreicht";
+    return "";
+}
+
+// Messung nach der Vorkraft: Kraft pruefen, im Messtakt einen Punkt speichern. Gibt den Grund zum Aufhoeren
+// zurueck, "" = weitermachen.
+std::string messen() {
+    // Kraftgrenze und Bruch bei jedem Kraftwert, auch wenn gerade kein Messpunkt dran ist
+    std::string grund = kraftPruefen();
+    // Ist der Kamerawert zu alt, ist der Weg gerade unbekannt: dann keinen Punkt speichern (sonst
+    // stuende in der CSV ein senkrechter Strich: Weg fest, Kraft steigt). Nach
+    // KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
+    if (grund.empty() && messtaktFaellig() && werte.optikAktuell()) {
+        const Messpunkt p = auswertung::messpunktAufnehmen();
+        csv::punktSchreiben(p);
+        geschwindigkeitUmschalten(p);
+        meldungen::status(p.kraft, p.weg);  // jeder Messpunkt ins Diagramm auf dem Handy
+        grund = grenzePruefen(p);
+    }
+    return grund;
+}
+
+std::optional<ablauf::Ende> stopp(const std::string& grund) { return ablauf::Ende{false, grund}; }
+std::optional<ablauf::Ende> fehler(const std::string& grund) { return ablauf::Ende{true, grund}; }
+
+}  // namespace
+
+namespace ablauf {
+
+void werteLesen(Waegezelle& waage) {
+    if (!waage.bereit()) return;
+    if (const auto kraft = waage.kraftLesen()) {
+        werte.kraftVorher = werte.kraftRoh;
+        werte.kraftRoh = *kraft;
+        werte.uebersteuert = waage.uebersteuert();
+        werte.kraftZeit = Uhr::now();
+    }
+}
+
+std::optional<std::string> fehlerPruefen(const Befehl& befehl) {
+    if (befehl.ist("nothalt")) return "Not-Halt";
+    // uebersteuert: Der ADC ist am Anschlag, die wahre Kraft kann viel groesser sein. Mit dem Faktor in pins.hpp liegt
+    // der Anschlag unter UEBERLAST_N: ohne diese Pruefung kaeme die Ueberlast nie.
+    if (werte.uebersteuert || std::fabs(werte.kraftRoh) > einstellung::UEBERLAST_N) return "Kraft zu gross (Ueberlast)";
+    if (Uhr::now() - werte.kraftZeit > std::chrono::milliseconds(einstellung::WAEGEZELLE_AUSFALL_MS))
+        return "Waegezelle antwortet nicht";
+    if (motor::fehler()) return "Motortreiber meldet FAULT";
+    return std::nullopt;
+}
+
+bool klemmenPositionieren() {
+    // TODO: Motor fahren, bis der Abstand der Klemmen stimmt
+    return true;
+}
+
+bool einspannenFertig(bool klemmenAmZiel) {
+    if (!klemmenAmZiel) return meldungen::hinweis("Klemmen fahren noch"), false;
+    if (!eingabe.ungueltig.empty()) return meldungen::hinweis(eingabe.ungueltigText), false;
+    eingabe.bestaetigt = eingabe.marker = eingabe.linien = false;  // in KAMERA neu bestaetigen
+    return true;
+}
+
+void kameraBefehl(const Befehl& befehl) {
+    std::istringstream in(befehl.rest);
+    int an = 0;
+    if (befehl.ist("bestaetigen")) eingabe.bestaetigt = true;
+    else if (befehl.ist("marker")) { in >> an; eingabe.marker = an != 0; }
+    else if (befehl.ist("linien")) { in >> an; eingabe.linien = an != 0; }
+}
+
+bool startErlaubt() {
+    // Auch in KAMERA kann noch "set" kommen (z. B. eine zu hohe Geschwindigkeit): sonst liefe der Test mit dem alten Wert
+    if (!befehle::eingabeVollstaendig()) return false;
+    if (!eingabe.bestaetigt) return meldungen::hinweis("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
+    if (einstellung::MARKER_NOETIG && !eingabe.marker)
+        return meldungen::hinweis("Die 4 Marker sind nicht im Bild"), false;
+    // Auch der letzte Abstand muss frisch sein: Kommt von der Kamera nichts mehr (Video auf dem Handy
+    // steht, Webserver weg), bleibt "linien" auf 1 stehen und der Test liefe ohne Wegmessung los.
+    if (einstellung::LINIEN_NOETIG && (!eingabe.linien || !werte.optikAktuell()))
+        return meldungen::hinweis("Linienpaar nicht bestaetigt oder gerade nicht sichtbar"), false;
+    return true;
+}
+
+void testStarten() {
+    // Aktuelle Kraft und aktueller Linienabstand gelten ab jetzt als 0
+    werte.kraftNull = werte.kraftRoh;
+    werte.optikNull = werte.optik;
+
+    // Alte Messungen loeschen, CSV-Datei anlegen, Uhr starten
+    test = Test{};
+    test.vorkraftErreicht = parameter.vorkraft <= 0;
+    test.messlaenge = auswertung::messlaengeJetzt();  // ohne Vorkraft gilt der Abstand beim Start
+    csv::anlegen();
+    // Ohne Vorkraft gibt es keinen Vorlauf, der den Kopf schreibt: die Messlaenge steht schon fest, Kopf jetzt
+    if (test.vorkraftErreicht) csv::kopfSchreiben();
+
+    char datum[32];
+    const std::time_t jetzt = std::time(nullptr);
+    std::strftime(datum, sizeof datum, "%Y-%m-%d %H:%M:%S", std::localtime(&jetzt));
+    test.datum = datum;
+    test.start = test.naechsteMessung = Uhr::now();
+
+    motor::start(einstellung::ZUG_RICHTUNG, schrittPeriodeUs(parameter.startGeschwindigkeit()));
+}
+
+std::optional<Ende> pruefschritt(const Befehl& befehl) {
+    kameraUeberwachen();
+    if (befehl.ist("stopp")) return stopp("Abgebrochen");
+    if (!motor::laeuft()) {  // Motor hat selbst angehalten: Treiberfehler oder Endschalter
+        // Auch ein kurzer FAULT, der schon wieder weg ist (sonst hiesse es "Endschalter erreicht")
+        if (motor::fehler() || motor::wegenFehlerGestoppt()) return fehler("Motortreiber meldet FAULT");
+        return stopp("Endschalter erreicht");
+    }
+    if (kameraZuLangeWeg()) return stopp("Abgebrochen: Kamera liefert keinen Linienabstand");
+
+    if (!test.vorkraftErreicht) {  // Vorlauf: noch keine Messpunkte
+        const std::string grund = vorlaufGrenzePruefen();
+        if (werte.groessereKraft() < -einstellung::KRAFT_NEGATIV_N)
+            return fehler("Kraft negativ im Vorlauf – Waegezelle verpolt?");
+        if (!grund.empty()) return stopp(grund);
+        vorlauf();
+        return std::nullopt;
+    }
+
+    const std::string grund = messen();
+    if (!grund.empty()) return stopp(grund);
+    return std::nullopt;
+}
+
+void zuruecksetzen() {
+    eingabe = Eingabe{};
+    // Auch die Einstellungen: was das Handy nicht schickt (Messfrequenz, max. Kraft, max. Weg),
+    // bliebe sonst still von einem frueheren Test (oder aus dem Terminal) stehen
+    parameter = Pruefparameter{};
+}
+
+}  // namespace ablauf

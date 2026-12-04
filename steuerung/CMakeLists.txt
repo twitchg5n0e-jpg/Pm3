@@ -12,6 +12,12 @@ find_package(Threads REQUIRED)
 # Alles ausser den GPIO-Pins: gleich fuer beide Programme
 set(QUELLEN
   src/main.cpp
+  src/daten.cpp
+  src/eingabe/befehle.cpp
+  src/ausgabe/meldungen.cpp
+  src/messung/auswertung.cpp
+  src/messung/csv.cpp
+  src/pruefung/ablauf.cpp
   src/hardware/motor/motor.cpp
   src/hardware/sensoren/endschalter.cpp
   src/hardware/sensoren/waegezelle.cpp
