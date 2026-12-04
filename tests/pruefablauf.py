@@ -44,24 +44,16 @@ def spannung(eps):
 
 
 def erwartete_kennwerte():
-    """Exakte Kennwerte der simulierten Probe (so wie C++ sie aus perfekten Daten rechnen muesste)."""
-    # E-Modul: Regression ueber 0.05 % ... 0.25 %
-    xs = [0.0005 + i * 0.002 / 200 for i in range(201)]
-    ys = [spannung(x) for x in xs]
-    n, sx, sy = len(xs), sum(xs), sum(ys)
-    sxx, sxy = sum(x * x for x in xs), sum(x * y for x, y in zip(xs, ys))
-    e = (n * sxy - sx * sy) / (n * sxx - sx * sx)
-    return {"e_modul_mpa": e, "rm_mpa": spannung(BRUCH_DEHNUNG), "bruchdehnung_prozent": BRUCH_DEHNUNG * 100,
-            "rp02_mpa": rp02(e), "fmax_n": spannung(BRUCH_DEHNUNG) * QUERSCHNITT_MM2}
+    """Exakte Kennwerte der simulierten Probe (so wie C++ sie aus perfekten Daten rechnen muesste).
+    Den E-Modul rechnet nicht mehr C++, sondern Python aus der CSV (webserver/diagramme.py)."""
+    return {"rm_mpa": spannung(BRUCH_DEHNUNG), "bruchdehnung_prozent": BRUCH_DEHNUNG * 100,
+            "fmax_n": spannung(BRUCH_DEHNUNG) * QUERSCHNITT_MM2}
 
 
-def rp02(e_modul):
-    """Rp0.2 der simulierten Probe: Schnitt der Kurve mit der um 0.2 % verschobenen Geraden der Steigung e_modul.
-    0 = kein Schnitt vor dem Bruch."""
-    eps = 0.002
-    while spannung(eps) > e_modul * (eps - 0.002):
-        eps += 1e-6
-    return spannung(eps) if eps < BRUCH_DEHNUNG else 0
+def messpunkte(text):
+    """Messpunkte aus der CSV von C++: [(Nr, Zeit ms, Weg mm, Kraft N)]. Die ersten 4 Zeilen sind der Kopf
+    (L;B;T;Name, die Werte dazu, zwei Leerzeilen)."""
+    return [[float(w) for w in z.split(";")] for z in text.splitlines()[4:] if z]
 
 
 class Steuerung:
@@ -221,17 +213,6 @@ async def main():
         pruefe("Umschalten auf Pruefgeschwindigkeit", any("weiter mit 20.0" in t for t in meld))
         pruefe("Bruch erkannt", any(t.startswith("Bruch erkannt") for a, t in st.meldungen if a == "ergebnis"),
                f"{dauer:.1f} s")
-        # E-Modul: bei 5 um Rauschen streut er von Test zu Test um ca. +-6 % (Fenster 0.2 % Dehnung = 40 um)
-        e_toleranz = max(0.03, 2.5 * 0.06 * OPTIK_RAUSCHEN_MM / 0.005)
-        # Rp0.2 haengt am E-Modul: Die verschobene Gerade hat seine Steigung. Ein um 12 % zu grosser E-Modul (noch
-        # in seiner Toleranz) gibt richtig gerechnet ein um 18 % zu kleines Rp0.2. Darum wird Rp0.2 mit dem Wert
-        # verglichen, der zum gemessenen E-Modul gehoert; den E-Modul selbst prueft die Schleife unten.
-        # (In 7 Laeufen lag Rp0.2 so innerhalb von +-9 %, gegen den wahren Wert bei -18 ... +6 %.)
-        rp_toleranz = max(0.05, 0.15 * OPTIK_RAUSCHEN_MM / 0.005)
-        e_ist, rp_ist = k.get("e_modul_mpa", 0), k.get("rp02_mpa", 0)
-        rp_soll = rp02(e_ist) if e_ist > 0 else erwartet["rp02_mpa"]
-        pruefe(f"rp02_mpa {rp_ist:.2f} (soll {rp_soll:.2f} beim gemessenen E-Modul, +-{rp_toleranz * 100:.0f} %)",
-               abs(rp_ist - rp_soll) <= rp_toleranz * rp_soll)
         # Bruchdehnung: Der letzte Punkt vor dem Bruch liegt bis zu einen Messtakt (0.1 s) vor dem Bruch, und sein Weg
         # kommt aus dem letzten Kamerabild davor (hier alle 1/BILDER_PRO_S + 0.05 s; die Kamera-Simulation sieht Start
         # und Umschalten zudem etwas spaeter). So lange dehnt sich die Probe weiter: Die Bruchdehnung ist darum bis zu
@@ -242,7 +223,7 @@ async def main():
         ist, soll = k.get("bruchdehnung_prozent", 0), erwartet["bruchdehnung_prozent"]
         pruefe(f"bruchdehnung_prozent {ist:.2f} (soll {soll - verzug - rauschen:.2f} ... {soll + rauschen:.2f})",
                soll - verzug - rauschen <= ist <= soll + rauschen)
-        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02), ("e_modul_mpa", e_toleranz)]:
+        for schluessel, toleranz in [("fmax_n", 0.02), ("rm_mpa", 0.02)]:
             ist, soll = k.get(schluessel, 0), erwartet[schluessel]
             if soll == 0:
                 pruefe(f"{schluessel}: nicht bestimmbar", ist == 0, f"ist {ist:.2f}")
@@ -251,13 +232,20 @@ async def main():
                        abs(ist - soll) <= toleranz * soll)
         csv = ORDNER / "daten" / "messungen" / "ablauf_normal.csv"
         text = csv.read_text(encoding="utf-8") if csv.exists() else ""
-        pruefe("CSV mit Kopf, Messpunkten und Kennwerten", text.startswith("\ufeff") and "Datum;" in text and "E-Modul;" in text
-               and "Messlänge L0;" in text and "MESSDATEN;" in text, f"{len(text.splitlines())} Zeilen")
-        zeilen = [z.split(";") for z in text.splitlines() if z and z[0].isdigit()]
-        if zeilen:
-            pruefe("erster Messpunkt bei Vorkraft (Dehnung ~ 0)", abs(float(zeilen[0][3])) < 0.05,
-                   f"F={zeilen[0][2]} N, Dehnung {zeilen[0][3]} %")
-            e_punkte = sum(1 for z in zeilen if 0.05 <= float(z[3]) <= 0.25)
+        kopf = text.splitlines()[:4]
+        werte = kopf[1].split(";") if len(kopf) > 1 else []
+        punkte = messpunkte(text) if len(kopf) == 4 else []
+        pruefe("CSV mit Kopf (L;B;T;Name) und Messpunkten",
+               len(kopf) == 4 and kopf[0] == "L;B;T;Name" and kopf[2] == kopf[3] == ";;;" and len(werte) == 4
+               and abs(float(werte[0]) - L0_MM) < 0.1 and float(werte[1]) == 4 and float(werte[2]) == 2
+               and werte[3] == "ablauf_normal" and len(punkte) > 0 and all(len(z) == 4 for z in punkte),
+               f"{len(text.splitlines())} Zeilen")
+        if punkte:
+            l0 = float(werte[0])
+            dehnung = [z[2] / l0 * 100 for z in punkte]       # Weg / Messlaenge, in %
+            pruefe("erster Messpunkt bei Vorkraft (Dehnung ~ 0)", abs(dehnung[0]) < 0.05,
+                   f"F={punkte[0][3]} N, Dehnung {dehnung[0]:.3f} %")
+            e_punkte = sum(1 for d in dehnung if 0.05 <= d <= 0.25)
             pruefe("genug Punkte im E-Modul-Bereich", e_punkte >= 20, f"{e_punkte} Punkte")
 
         # ---------- 4. Gleicher Name: nichts wird ueberschrieben ----------
@@ -315,7 +303,8 @@ async def main():
         await st.warten("FEHLER", max_s=2)
         pruefe("Zustand FEHLER", st.zustand == "FEHLER")
         text = (ORDNER / "daten" / "messungen" / "ablauf_nothalt.csv").read_text(encoding="utf-8")
-        pruefe("CSV vermerkt den Abbruch", "Ende;Abgebrochen wegen Fehler: Not-Halt" in text)
+        pruefe("CSV bis zum Not-Halt gespeichert", text.startswith("L;B;T;Name") and len(messpunkte(text)) > 0,
+               f"{len(messpunkte(text))} Punkte")
         await st.senden("start")
         await asyncio.sleep(0.2)
         pruefe("aus FEHLER kein Start moeglich", st.zustand == "FEHLER")
