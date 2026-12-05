@@ -1,11 +1,13 @@
 // =============================================================================
 // Schrittmotor mit zwei Tastern steuern  –  Raspberry Pi 4 + DRV8434S
 //
-//   AKTUELL: Tastersteuerung auskommentiert. Der Motor dreht abwechselnd
-//   TAKT_S Sekunden rechts, dann TAKT_S Sekunden links (bis Ctrl+C).
-//
-//   (Auskommentiert) Up-Taster   (GPIO9)  gedrückt halten -> Motor fährt hoch
-//   (Auskommentiert) Down-Taster (GPIO11) gedrückt halten -> Motor fährt runter
+//   Drei Arten (Argument beim Start):
+//     ./motor_tasten                  Motor dreht abwechselnd TAKT_S Sekunden rechts, dann links (bis Ctrl+C)
+//     ./motor_tasten tasten           Up-Taster (GPIO9) gedrückt halten -> rechts (hoch),
+//                                     Down-Taster (GPIO11) gedrückt halten -> links (runter)
+//     ./motor_tasten schritte 10000   genau so viele Schritte rechts fahren (negativ = links), dann Ende.
+//                                     Zum Bestimmen von WEG_PRO_SCHRITT_MM: Weg der Klemme messen, durch Schritte teilen.
+//   Taster: zwischen GPIO und 3,3 V, interner Pull-down -> gedrückt = HIGH.
 //
 //   Dehnmessstreifen über HX711 (DOUT=GPIO23, SCK=GPIO24) werden die ganze
 //   Zeit gelesen – im Stillstand und während der Motor fährt.
@@ -14,8 +16,8 @@
 //   Endschalter wie in steuerung/: rechts drehen hält am rechten (GPIO25),
 //   links drehen am linken (GPIO16). Beim Beenden wird der Treiber abgeschaltet.
 //
-// Kompilieren:  g++ -O2 -std=c++17 -o motor_tasten motor_tasten.cpp
-// Starten:      ./motor_tasten          (Beenden mit Ctrl+C)
+// Kompilieren:  make                  (oder g++ -O2 -std=c++17 -o motor_tasten motor_tasten.cpp)
+// Starten:      make run | make tasten | make schritte N=10000      (Beenden mit Ctrl+C)
 //
 // Greift direkt über /dev/gpiomem auf die GPIO-Register des BCM2711 zu
 // -> keine Zusatzbibliothek nötig. Nur für Raspberry Pi 4 (nicht Pi 5)!
@@ -24,6 +26,8 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -198,21 +202,148 @@ static void dmsPoll() {
 // ============================================================================
 enum Richtung { KEINE, HOCH, RUNTER };   // HOCH = rechts, RUNTER = links
 
-/* --- Tastersteuerung (auskommentiert) ---
+// Welcher Taster ist gedrückt? Beide oder keiner -> KEINE
 static Richtung gewuenschteRichtung() {
     int up = gpio.read(TASTER_UP), down = gpio.read(TASTER_DOWN);
     if (up && !down) return HOCH;
     if (down && !up) return RUNTER;
     return KEINE;
 }
---- Ende Tastersteuerung --- */
 
 static bool faultOk() { return gpio.read(FAULT) == 1; }   // FAULT ist low-aktiv
 
 // Endschalter in Drehrichtung betätigt? (HOCH = rechts -> rechter Endschalter)
 static bool amEndschalter(Richtung r) { return gpio.read(r == HOCH ? END_RECHTS : END_LINKS) == 0; }
 
-int main() {
+static void richtungSetzen(Richtung r) {
+    gpio.write(DIR, r == HOCH ? DIR_HOCH : 1 - DIR_HOCH);
+    warteUs(5);                                           // DIR-Setup-Zeit
+}
+
+// Ein Schritt mit der aktuellen Periode, danach die Rampe Richtung zielPeriode
+static void schritt(double& periode, double zielPeriode) {
+    gpio.write(STEP, 1); warteUs(periode / 2);
+    gpio.write(STEP, 0); warteUs(periode / 2);
+    dmsPoll();                                            // DMS auch während der Fahrt
+    if (periode > zielPeriode) { periode *= RAMPE; if (periode < zielPeriode) periode = zielPeriode; }
+}
+
+static double startPeriode(double zielPeriode) { return PERIODE_START_US > zielPeriode ? PERIODE_START_US : zielPeriode; }
+
+// ---- Art 1: abwechselnd rechts und links ----
+static void wechselnFahren() {
+    std::printf("Bereit. Motor dreht je %.1f s rechts, dann links. Ctrl+C = Ende.\n", TAKT_S);
+
+    Richtung r = HOCH;                                    // HOCH = rechts
+    while (laufen) {
+        dmsPoll();
+
+        if (!faultOk()) {
+            std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt.");
+            while (laufen && !faultOk()) { dmsPoll(); usleep(50000); }
+            continue;
+        }
+
+        std::printf("Drehe %s (%.1f s) ...\n", r == HOCH ? "rechts" : "links", TAKT_S);
+        richtungSetzen(r);
+
+        const double zielPeriode = PERIODE_MIN_US / GESCHWINDIGKEIT;   // 20 % -> 2500 µs
+        double periode = startPeriode(zielPeriode);
+        long schritte = 0;
+        auto ende = std::chrono::steady_clock::now() + std::chrono::duration<double>(TAKT_S);
+        while (laufen && faultOk() && !amEndschalter(r) && std::chrono::steady_clock::now() < ende) {
+            schritt(periode, zielPeriode);
+            ++schritte;
+        }
+        std::printf("Stopp nach %ld Schritten%s.\n", schritte, amEndschalter(r) ? " (Endschalter)" : "");
+        // Gar nicht gefahren (z. B. beide Endschalter gedrückt oder falsch verdrahtet): kurz warten, sonst wechselt
+        // die Schleife ohne Pause hin und her und füllt das Terminal
+        if (schritte == 0) usleep(500000);
+
+        r = (r == HOCH) ? RUNTER : HOCH;                  // Richtung wechseln (auch gleich nach dem Endschalter)
+    }
+}
+
+// ---- Art 2: mit den Up/Down-Tastern ----
+static void tastenFahren() {
+    gpio.input(TASTER_UP, Gpio::DOWN);                    // Taster nach 3,3 V: gedrückt = HIGH
+    gpio.input(TASTER_DOWN, Gpio::DOWN);
+    warteUs(10);
+    std::puts("Bereit. Up/Down gedrückt halten zum Fahren. Ctrl+C = Ende.");
+    bool faultGemeldet = false;
+
+    while (laufen) {
+        dmsPoll();
+        const Richtung r = gewuenschteRichtung();
+
+        if (!faultOk()) {
+            if (!faultGemeldet) std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt.");
+            faultGemeldet = true;
+            usleep(50000);
+            continue;
+        }
+        faultGemeldet = false;
+
+        if (r != KEINE) {
+            std::printf("Fahre %s ...\n", r == HOCH ? "hoch (rechts)" : "runter (links)");
+            richtungSetzen(r);
+            double periode = startPeriode(PERIODE_MIN_US);
+            long schritte = 0;
+            while (laufen && gewuenschteRichtung() == r && faultOk() && !amEndschalter(r)) {
+                schritt(periode, PERIODE_MIN_US);
+                ++schritte;
+            }
+            std::printf("Stopp nach %ld Schritten%s.\n", schritte, amEndschalter(r) ? " (Endschalter)" : "");
+            // Am Endschalter: warten, bis der Taster losgelassen wird (sonst Meldung in jeder Runde)
+            while (laufen && amEndschalter(r) && gewuenschteRichtung() == r) usleep(10000);
+        }
+        usleep(10000);                                    // 10 ms, schont die CPU
+    }
+}
+
+// ---- Art 3: genau n Schritte (n < 0 = links), langsam mit GESCHWINDIGKEIT ----
+static void schritteFahren(long n) {
+    const Richtung r = n >= 0 ? HOCH : RUNTER;
+    const long ziel = n >= 0 ? n : -n;
+    if (!faultOk()) { std::puts("FEHLER: DRV8434S meldet FAULT – nicht gefahren."); return; }
+    std::printf("Fahre %ld Schritte %s ... (Ctrl+C = Abbruch)\n", ziel, r == HOCH ? "rechts" : "links");
+    richtungSetzen(r);
+
+    const double zielPeriode = PERIODE_MIN_US / GESCHWINDIGKEIT;
+    double periode = startPeriode(zielPeriode);
+    long schritte = 0;
+    while (laufen && schritte < ziel && faultOk() && !amEndschalter(r)) {
+        schritt(periode, zielPeriode);
+        ++schritte;
+    }
+    const char* grund = schritte == ziel ? "" : !faultOk() ? " – ABGEBROCHEN: FAULT"
+                      : amEndschalter(r) ? " – ABGEBROCHEN: Endschalter" : " – ABGEBROCHEN: Ctrl+C";
+    std::printf("%ld von %ld Schritten gefahren%s.\n", schritte, ziel, grund);
+    if (schritte > 0)
+        std::printf("Weg der Klemme jetzt messen. WEG_PRO_SCHRITT_MM = gemessener Weg / %ld\n"
+                    "(z. B. 6.25 mm / %ld = %.6f mm) -> in steuerung/src/hardware/pins.hpp eintragen.\n",
+                    schritte, schritte, 6.25 / schritte);
+}
+
+static int benutzung() {
+    std::puts("Benutzung: motor_tasten                  abwechselnd rechts/links\n"
+              "           motor_tasten tasten           mit Up/Down-Tastern\n"
+              "           motor_tasten schritte <n>     genau n Schritte (negativ = links)");
+    return 2;
+}
+
+int main(int argc, char** argv) {
+    // Argumente zuerst prüfen, bevor der Treiber eingeschaltet wird
+    enum { WECHSELN, TASTEN, SCHRITTE } art = WECHSELN;
+    long n = 0;
+    if (argc >= 2 && std::strcmp(argv[1], "tasten") == 0) art = TASTEN;
+    else if (argc >= 3 && std::strcmp(argv[1], "schritte") == 0) {
+        char* ende = nullptr;
+        n = std::strtol(argv[2], &ende, 10);
+        if (*ende || n == 0) return benutzung();
+        art = SCHRITTE;
+    } else if (argc >= 2) return benutzung();
+
     if (!gpio.open()) return 1;
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
@@ -222,8 +353,6 @@ int main() {
     gpio.output(SLP, 0); warteUs(1000);       // Treiber kurz schlafen legen = Register-Reset
     gpio.write(SLP, 1);                       // Treiber aufwecken
     warteUs(5000);                            // Aufwachzeit abwarten (> 1.2 ms)
-    // gpio.input(TASTER_UP, Gpio::DOWN);     // Tastersteuerung auskommentiert
-    // gpio.input(TASTER_DOWN, Gpio::DOWN);
     gpio.input(FAULT, Gpio::UP);
     gpio.input(END_RECHTS, Gpio::UP);
     gpio.input(END_LINKS, Gpio::UP);
@@ -241,78 +370,9 @@ int main() {
 
     if (DMS_AKTIV) dmsTarieren();
 
-    /* --- Tastersteuerung (auskommentiert) ---
-    std::puts("Bereit. Up/Down gedrückt halten zum Fahren. Ctrl+C = Ende.");
-    int letzteMeldung = -1;
-
-    while (laufen) {
-        dmsPoll();
-        Richtung r = gewuenschteRichtung();
-
-        if (!faultOk()) {
-            if (letzteMeldung != 99) { std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt."); letzteMeldung = 99; }
-            warteUs(50000);
-            continue;
-        }
-
-        if (r != KEINE) {
-            std::printf("Fahre %s ...\n", r == HOCH ? "hoch" : "runter");
-            letzteMeldung = -1;
-            gpio.write(DIR, r == HOCH ? DIR_HOCH : 1 - DIR_HOCH);
-            warteUs(5);                                   // DIR-Setup-Zeit
-
-            double periode = PERIODE_START_US;
-            long schritte = 0;
-            while (laufen && gewuenschteRichtung() == r && faultOk() && !amEndschalter(r)) {
-                gpio.write(STEP, 1); warteUs(periode / 2);
-                gpio.write(STEP, 0); warteUs(periode / 2);
-                dmsPoll();                                // DMS auch während der Fahrt
-                if (periode > PERIODE_MIN_US) periode *= RAMPE;
-                ++schritte;
-            }
-            std::printf("Stopp nach %ld Schritten.\n", schritte);
-        }
-
-        if (r == KEINE) letzteMeldung = -1;
-        usleep(10000);                                    // 10 ms, schont die CPU
-    }
-
-    --- Ende Tastersteuerung --- */
-
-    std::printf("Bereit. Motor dreht je %.1f s rechts, dann links. Ctrl+C = Ende.\n", TAKT_S);
-
-    Richtung r = HOCH;                                    // HOCH = rechts
-    while (laufen) {
-        dmsPoll();
-
-        if (!faultOk()) {
-            std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt.");
-            while (laufen && !faultOk()) { dmsPoll(); usleep(50000); }
-            continue;
-        }
-
-        std::printf("Drehe %s (%.1f s) ...\n", r == HOCH ? "rechts" : "links", TAKT_S);
-        gpio.write(DIR, r == HOCH ? DIR_HOCH : 1 - DIR_HOCH);
-        warteUs(5);                                       // DIR-Setup-Zeit
-
-        const double zielPeriode = PERIODE_MIN_US / GESCHWINDIGKEIT;   // 20 % -> 2500 µs
-        double periode = PERIODE_START_US > zielPeriode ? PERIODE_START_US : zielPeriode;
-        long schritte = 0;
-        auto ende = std::chrono::steady_clock::now() + std::chrono::duration<double>(TAKT_S);
-        while (laufen && faultOk() && !amEndschalter(r) && std::chrono::steady_clock::now() < ende) {
-            gpio.write(STEP, 1); warteUs(periode / 2);
-            gpio.write(STEP, 0); warteUs(periode / 2);
-            dmsPoll();                                    // DMS auch während der Fahrt
-            if (periode > zielPeriode) { periode *= RAMPE; if (periode < zielPeriode) periode = zielPeriode; }
-            ++schritte;
-        }
-        std::printf("Stopp nach %ld Schritten%s.\n", schritte, amEndschalter(r) ? " (Endschalter)" : "");
-        // Gar nicht gefahren (z. B. beide Endschalter gedrückt oder falsch verdrahtet): kurz warten, sonst wechselt
-        // die Schleife ohne Pause hin und her und füllt das Terminal
-        if (schritte == 0) usleep(500000);
-
-        r = (r == HOCH) ? RUNTER : HOCH;                  // Richtung wechseln (auch gleich nach dem Endschalter)
-    }
+    if (art == TASTEN) tastenFahren();
+    else if (art == SCHRITTE) schritteFahren(n);
+    else wechselnFahren();
 
     // Motor aus: Endstufe ab (kein Haltestrom mehr, Motor und Treiber werden sonst warm) und Treiber schlafen legen
     gpio.write(STEP, 0);

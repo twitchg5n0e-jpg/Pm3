@@ -1,6 +1,6 @@
 # Offene Platzhalter und TODOs
 
-Stand: 03.12.2026. Diese Werte sind noch geschätzt oder nicht umgesetzt. Bevor am echten Prüfstand (Raspberry Pi 4)
+Stand: 05.12.2026. Diese Werte sind noch geschätzt oder nicht umgesetzt. Bevor am echten Prüfstand (Raspberry Pi 4)
 gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Geschwindigkeit und Kraft nicht.
 
 ## Muss vor dem ersten echten Test bestimmt werden
@@ -11,8 +11,9 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 - **Wofür:** Daraus wird die Zuggeschwindigkeit (mm/min) in die Schrittperiode umgerechnet und die
   Höchstgeschwindigkeit begrenzt (`60e6 * WEG_PRO_SCHRITT_MM / SCHRITT_PERIODE_MIN_US` = 75 mm/min).
   Die Dehnung misst die Kamera, die ist davon nicht betroffen.
-- **So bestimmen:** Mit `werkzeuge/motor_tasten` eine bekannte Zahl Schritte fahren (z. B. 10 000), den Weg der
-  Klemme mit Messschieber messen, Weg / Schritte eintragen. Mikroschritt-Einstellung des DRV8434S beachten.
+- **So bestimmen:** In `werkzeuge/motor_tasten` `make schritte N=10000` (fährt genau 10 000 Schritte rechts, dann Ende;
+  `N=-10000` = links). Den Weg der Klemme vorher und nachher mit dem Messschieber messen, Weg / Schritte eintragen.
+  Mikroschritt-Einstellung des DRV8434S beachten.
 
 ### 2. Kraftfaktor der Wägezelle – `WAEGEZELLE_FAKTOR_N`
 - **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 76
@@ -24,6 +25,13 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
   aufgerufen (kein Befehl dafür). Der Wert muss darum von Hand in `pins.hpp` eingetragen werden.
 - Danach in `werkzeuge/motor_tasten/src/motor_tasten.cpp` Zeile 56 `DMS_FAKTOR` gleich setzen, falls das Werkzeug
   Newton anzeigen soll.
+
+### 3. Grösster Klemmenabstand – `KLEMMEN_ABSTAND_MAX_MM`
+- **Wo:** `web/index.html`, oben im Script
+- **Jetzt:** `440` mm (ungefähre Angabe, genau nachmessen)
+- **Wofür:** Daraus rechnet das Handy die Max. Dehnung aus der Probenlänge: so weit, wie der Prüfstand fahren kann
+  ((Abstand max − 5 mm Reserve − Länge) / Länge). Die TPU-Proben reissen nicht, der Test endet darum dort.
+- **So bestimmen:** Bewegliche Klemme an den Endschalter in Zugrichtung fahren, Abstand zwischen den Klemmen messen.
 
 ## Am Prüfstand prüfen (Wert ist plausibel, aber nicht bestätigt)
 
@@ -40,11 +48,17 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 
 - **Klemmen positionieren** – `steuerung/src/pruefung/ablauf.cpp`, `klemmenPositionieren()` gibt sofort `true` zurück.
   Im Zustand EINSPANNEN fährt der Motor also noch nicht auf die Probenlänge; die Klemmen müssen von Hand stehen.
-- **Weg ohne Kamera** – `steuerung/src/daten.hpp`, `weg()`: Fällt die Kamera aus, bleibt der letzte Weg stehen
-  (nach 3 s bricht der Test ab). Der Weg aus den Motorschritten wird noch nicht als Ersatz benutzt.
 - **Raspberry Pi 5** – `steuerung/src/hardware/gpio/gpio.cpp` geht nur auf dem Pi 4 (`/dev/gpiomem`, BCM2711).
-  Der Pi 5 läuft nur mit `SIM=1 ./start.sh`. Gewollt: der echte Prüfstand ist der Pi 4.
-- **Tastersteuerung** im Werkzeug `werkzeuge/motor_tasten` ist auskommentiert (Up/Down-Taster GPIO 9/11).
+  Der Pi 5 läuft nur mit `SIM=1 ./start.sh`. Gewollt: der echte Prüfstand ist ein Pi 4B.
+
+## Erledigt (05.12.2026, nur in der Simulation getestet)
+
+- **Weg ohne Kamera** – Der Motor zählt seine Schritte (`motor::position()`). Fällt die Kamera aus, rechnet `weg()` in
+  `steuerung/src/daten.hpp` ab dem letzten Kamerawert mit dem Motorweg weiter, im Verhältnis Kamera/Motor seit dem
+  Nullen (der Motor fährt mehr, als die Linien auseinandergehen). Die Messpunkte gehen dabei weiter, nach 3 s ohne
+  Kamera bricht der Test wie bisher ab. Hängt an `WEG_PRO_SCHRITT_MM` (Punkt 1).
+- **Tastersteuerung** im Werkzeug `werkzeuge/motor_tasten`: `make tasten` (Up = rechts, Down = links). Die Taster
+  liegen zwischen GPIO 9/11 und 3,3 V. `make run` dreht wie bisher abwechselnd.
 
 ## Nur für die Simulation (kein Platzhalter für die echte Maschine)
 

@@ -12,7 +12,15 @@ $(TARGET): $(SRC)
 run: $(TARGET)
 	./$(TARGET)
 
+tasten: $(TARGET)
+	./$(TARGET) tasten
+
+# make schritte N=10000  (negativ = links)
+N ?= 10000
+schritte: $(TARGET)
+	./$(TARGET) schritte $(N)
+
 clean:
 	rm -f $(TARGET)
 
-.PHONY: all run clean
+.PHONY: all run tasten schritte clean

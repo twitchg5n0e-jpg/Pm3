@@ -2,10 +2,17 @@
 
 Einzelnes Testprogramm für Motor (DRV8434S) und Wägezelle (HX711), unabhängig vom Hauptprogramm in `steuerung/`.
 
-**Aktueller Stand:** Die Steuerung mit den Up/Down-Tastern (GPIO 9 / 11) ist auskommentiert. Der Motor dreht
-abwechselnd `TAKT_S` Sekunden rechts und links, bis `Ctrl+C`. Am Endschalter in Drehrichtung hält er an und dreht
-gleich in die andere Richtung (wie in `steuerung/`: rechts → GPIO 25, links → GPIO 16). Die Wägezelle wird dabei die
-ganze Zeit gelesen und ausgegeben (beim Start wird tariert). Beim Beenden wird der Treiber ausgeschaltet.
+Drei Arten:
+
+| Befehl | Was der Motor macht |
+| --- | --- |
+| `make run` | dreht abwechselnd `TAKT_S` Sekunden rechts und links, bis `Ctrl+C` |
+| `make tasten` | Up-Taster (GPIO 9) gedrückt halten → rechts, Down-Taster (GPIO 11) → links |
+| `make schritte N=10000` | fährt genau `N` Schritte rechts (negativ = links), dann Ende. Zum Bestimmen von `WEG_PRO_SCHRITT_MM` |
+
+Am Endschalter in Drehrichtung hält er an (wie in `steuerung/`: rechts → GPIO 25, links → GPIO 16). Die Taster liegen
+zwischen GPIO und 3,3 V (gedrückt = HIGH). Die Wägezelle wird die ganze Zeit gelesen und ausgegeben (beim Start wird
+tariert, ohne HX711 wartet das Programm dabei 3 s). Beim Beenden wird der Treiber ausgeschaltet.
 
 ## Struktur
 ```
@@ -23,7 +30,9 @@ sudo apt install build-essential gdb
 ## Im Terminal
 ```bash
 make        # kompilieren
-make run    # kompilieren und starten (Beenden mit Ctrl+C)
+make run    # kompilieren und starten: abwechselnd rechts/links (Beenden mit Ctrl+C)
+make tasten # mit den Up/Down-Tastern fahren
+make schritte N=10000   # genau 10 000 Schritte rechts
 make clean  # Build löschen
 ```
 
