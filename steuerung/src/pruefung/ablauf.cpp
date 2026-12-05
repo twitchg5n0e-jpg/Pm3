@@ -37,7 +37,9 @@ void kameraUeberwachen() {
     const bool fehltJetzt = !werte.optikAktuell();
     if (fehltJetzt == fehlt) return;
     fehlt = fehltJetzt;
-    const std::string text = fehlt ? "Kamera: kein Linienabstand – letzter Weg wird gehalten" : "";
+    const std::string text = !fehlt ? ""
+                             : werte.wegVomMotor() ? "Kamera: kein Linienabstand – Weg wird aus dem Motor geschaetzt"
+                                                   : "Kamera: kein Linienabstand – letzter Weg wird gehalten";
     std::printf("   %s\n", fehlt ? text.c_str() : "Kamera: Linienabstand wieder da");
     meldungen::senden("hinweis", text);  // "" = Hinweis auf dem Handy wieder loeschen
 }
@@ -71,6 +73,7 @@ std::string vorlaufGrenzePruefen() {
 // (das Spiel in den Klemmen ist keine Dehnung der Probe). Ist sie erreicht, beginnt die Messung.
 void vorlauf() {
     werte.optikNull = werte.optik;
+    werte.motorNull = werte.motorBeiOptik;
     if (werte.kleinereKraft() < parameter.vorkraft) return;
     test.vorkraftErreicht = true;
     test.messlaenge = auswertung::messlaengeJetzt();
@@ -124,10 +127,10 @@ std::string grenzePruefen(const Messpunkt& p) {
 std::string messen() {
     // Kraftgrenze und Bruch bei jedem Kraftwert, auch wenn gerade kein Messpunkt dran ist
     std::string grund = kraftPruefen();
-    // Ist der Kamerawert zu alt, ist der Weg gerade unbekannt: dann keinen Punkt speichern (sonst
-    // stuende in der CSV ein senkrechter Strich: Weg fest, Kraft steigt). Nach
-    // KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
-    if (grund.empty() && messtaktFaellig() && werte.optikAktuell()) {
+    // Ist der Kamerawert zu alt, kommt der Weg aus dem Motor (werte.weg()). Geht auch das nicht, ist der Weg
+    // unbekannt: dann keinen Punkt speichern (sonst stuende in der CSV ein senkrechter Strich: Weg fest, Kraft
+    // steigt). Nach KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
+    if (grund.empty() && messtaktFaellig() && (werte.optikAktuell() || werte.wegVomMotor())) {
         const Messpunkt p = auswertung::messpunktAufnehmen();
         csv::punktSchreiben(p);
         geschwindigkeitUmschalten(p);
@@ -145,6 +148,10 @@ std::optional<ablauf::Ende> fehler(const std::string& grund) { return ablauf::En
 namespace ablauf {
 
 void werteLesen(Waegezelle& waage) {
+    // Weg der Traverse aus den Motorschritten, in Zugrichtung positiv
+    const double richtung = einstellung::ZUG_RICHTUNG == 'r' ? 1 : -1;
+    werte.motorWeg = richtung * motor::position() * pins::WEG_PRO_SCHRITT_MM;
+
     if (!waage.bereit()) return;
     if (const auto kraft = waage.kraftLesen()) {
         werte.kraftVorher = werte.kraftRoh;
@@ -202,6 +209,7 @@ void testStarten() {
     // Aktuelle Kraft und aktueller Linienabstand gelten ab jetzt als 0
     werte.kraftNull = werte.kraftRoh;
     werte.optikNull = werte.optik;
+    werte.motorNull = werte.motorBeiOptik;
 
     // Alte Messungen loeschen, CSV-Datei anlegen, Uhr starten
     test = Test{};

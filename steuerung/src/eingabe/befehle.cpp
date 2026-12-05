@@ -165,7 +165,7 @@ void optikBefehl(std::istringstream& in) {
     double mm = 0;
     const double eps = gpio::simulierteDehnung();  // nur Simulation ohne echte Probe, sonst -1
     if ((in >> mm) && eps >= 0) mm *= 1 + eps;
-    if (in) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; }
+    if (in) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; werte.motorBeiOptik = werte.motorWeg; }
 }
 
 }  // namespace

@@ -11,7 +11,7 @@ namespace ablauf {
 
 // --- in jedem Zustand ---
 
-// Neue Kraft lesen – aber nur, wenn die Waegezelle schon einen neuen Wert hat (wartet nicht)
+// Motorweg nachfuehren und neue Kraft lesen – die Kraft nur, wenn die Waegezelle schon einen neuen Wert hat (wartet nicht)
 void werteLesen(Waegezelle& waage);
 
 // Gibt es einen Fehler (Ueberlast, Waegezelle weg, Motortreiber, Befehl "nothalt")? Dann die Ursache.

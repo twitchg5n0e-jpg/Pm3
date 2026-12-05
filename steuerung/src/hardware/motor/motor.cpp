@@ -66,6 +66,7 @@ void einschalten() {
 std::thread       motorThread;
 std::atomic<bool> sollLaufen{false};
 std::atomic<bool> wegenFault{false};   // Motor hat selbst wegen FAULT angehalten (gilt bis zum naechsten start())
+std::atomic<long> schritte{0};         // Position: rechts +1, links -1 pro Schritt
 bool              eingeschaltet = false;
 
 // Wartet us Mikrosekunden (aktiv, fuer gleichmaessige Schritte). Lange Pausen (sehr kleine Geschwindigkeit)
@@ -96,7 +97,8 @@ void schleife(char richtung, double periodeUs) {
             std::printf("Endschalter %s erreicht – Motor gestoppt.\n", rechts ? "rechts" : "links");
             break;
         }
-        gpio::schreiben(pins::PIN_STEP, true);
+        gpio::schreiben(pins::PIN_STEP, true);  // steigende Flanke = der Treiber macht den Schritt
+        schritte += rechts ? 1 : -1;
         if (!warten(periodeUs / 2)) break;
         gpio::schreiben(pins::PIN_STEP, false);
         if (!warten(periodeUs / 2)) break;
@@ -139,5 +141,7 @@ bool laeuft() { return sollLaufen; }
 bool fehler() { return eingeschaltet && !gpio::lesen(pins::PIN_FAULT); }
 
 bool wegenFehlerGestoppt() { return wegenFault; }
+
+long position() { return schritte; }
 
 }  // namespace motor

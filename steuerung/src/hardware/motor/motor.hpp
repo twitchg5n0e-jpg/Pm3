@@ -28,4 +28,8 @@ bool fehler();  // true = DRV8434S meldet FAULT (Uebertemperatur, Ueberstrom ...
 // Gilt bis zum naechsten start().
 bool wegenFehlerGestoppt();
 
+// Position des Motors in Schritten seit dem Programmstart: jeder Schritt rechts +1, links -1.
+// Mal pins::WEG_PRO_SCHRITT_MM ergibt den Weg der Traverse in mm.
+long position();
+
 }  // namespace motor

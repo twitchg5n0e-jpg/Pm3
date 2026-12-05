@@ -292,6 +292,19 @@ async def main():
         pruefe("Test nach ~3 s ohne Kamera abgebrochen",
                st.zustand == "ENDE" and any("Kamera" in t for a, t in st.meldungen if a == "ergebnis"),
                f"nach {time.time() - t_aus - 0.2:.1f} s")
+        # Waehrend die Kamera fehlt, kommt der Weg aus dem Motor (im Verhaeltnis Kamera/Motor vor dem Ausfall): die
+        # Punkte gehen weiter, mit derselben Steigung wie vorher (die simulierte Probe dehnt sich gleichmaessig)
+        punkte = messpunkte((ORDNER / "daten" / "messungen" / "ablauf_kamera.csv").read_text(encoding="utf-8"))
+        t_ende = punkte[-1][1] / 1000
+
+        def steigung(von, bis):
+            p = [(t / 1000, w) for _, t, w, _ in punkte if von <= t / 1000 <= bis]
+            return (p[-1][1] - p[0][1]) / (p[-1][0] - p[0][0]) if len(p) > 2 and p[-1][0] > p[0][0] else 0
+
+        vorher, nachher = steigung(0, t_ende - 3), steigung(t_ende - 2, t_ende)
+        pruefe("ohne Kamera Weg aus dem Motor (gleiche Steigung +-20 %)",
+               t_ende > 3 and vorher > 0 and abs(nachher / vorher - 1) < 0.2,   # ohne Ersatz: Punkte nur bis ~1.6 s
+               f"{vorher * 60:.2f} -> {nachher * 60:.2f} mm/min, Punkte bis {t_ende:.1f} s")
         kamera.an = True
 
         # ---------- 8. Not-Halt ----------

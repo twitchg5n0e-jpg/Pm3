@@ -66,6 +66,11 @@ struct Messwerte {
     double optikNull = 0;         // Linienabstand beim Nullen, wird abgezogen
     Uhr::time_point optikZeit;    // wann der letzte Kamerawert kam
 
+    // Weg der Traverse aus den Motorschritten (mm, in Zugrichtung positiv). Ersatz, wenn die Kamera kurz ausfaellt.
+    double motorWeg = 0;          // jetzt
+    double motorNull = 0;         // beim Nullen (gehoert zu optikNull)
+    double motorBeiOptik = 0;     // beim letzten Kamerawert (gehoert zu optik)
+
     // Kraft seit dem Nullen
     double kraft() const { return kraftRoh - kraftNull; }
 
@@ -79,10 +84,24 @@ struct Messwerte {
         return optikDa && Uhr::now() - optikZeit < std::chrono::milliseconds(einstellung::OPTIK_GUELTIG_MS);
     }
 
-    // Weg = wie viel weiter die zwei Linien seit dem Nullen auseinander sind (mm).
-    // Faellt die Kamera kurz aus, bleibt der letzte Wert stehen (statt auf 0 zu springen, was in
-    // der CSV und bei der Bruch-Erkennung falsch waere). Noch gar kein Kamerawert: 0.
-    double weg() const { return optikDa ? optik - optikNull : 0; }  // TODO: bei Ausfall Weg vom Motor nehmen
+    // Kann der Weg gerade aus dem Motor geschaetzt werden? (Kamera fehlt, aber bis dahin kam genug Weg zusammen,
+    // um das Verhaeltnis Kamera/Motor zu kennen)
+    bool wegVomMotor() const {
+        return optikDa && !optikAktuell() && optik - optikNull > 0 &&
+               motorBeiOptik - motorNull >= einstellung::ERSATZWEG_MIN_MOTOR_MM;
+    }
+
+    // Weg = wie viel weiter die zwei Linien seit dem Nullen auseinander sind (mm). Noch gar kein Kamerawert: 0.
+    // Faellt die Kamera kurz aus, wird ab dem letzten Kamerawert mit dem Motorweg weitergerechnet. Der Motor faehrt
+    // mehr als die Linien auseinandergehen (die ganze freie Laenge dehnt sich, dazu Spiel und Rahmen): darum mit dem
+    // Verhaeltnis Kamera/Motor seit dem Nullen. Geht das nicht (zu wenig Weg), bleibt der letzte Wert stehen.
+    double weg() const {
+        if (!optikDa) return 0;
+        const double kamera = optik - optikNull;
+        if (!wegVomMotor()) return kamera;
+        const double verhaeltnis = std::min(1.0, kamera / (motorBeiOptik - motorNull));
+        return kamera + verhaeltnis * (motorWeg - motorBeiOptik);
+    }
 };
 
 // Eine einzelne Messung waehrend des Tests

@@ -32,6 +32,8 @@ constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 
 constexpr double BRUCH_MIN_KRAFT_N = 10;          // ... aber erst, wenn die Hoechstkraft mindestens so gross war
                                                   // (sonst waere Rauschen am Anfang schon ein "Bruch")
 constexpr int KAMERA_AUSFALL_ABBRUCH_MS = 3000;   // so lange kein Linienabstand in der Pruefung -> Test abbrechen
+constexpr double ERSATZWEG_MIN_MOTOR_MM = 0.05;   // Weg ohne Kamera aus dem Motor erst, wenn der Motor seit dem Nullen
+                                                  // so weit gefahren ist (vorher ist das Verhaeltnis Kamera/Motor unsicher)
 constexpr double VORLAUF_MAX_WEG_MM = 5;          // Vorkraft nach so viel Motorweg nicht erreicht -> Test abbrechen
                                                   // (Probe rutscht, Klemme offen, Waegezelle falsch kalibriert)
 constexpr double KRAFT_NEGATIV_N = 5;             // im Vorlauf mehr Druck als das -> Fehler (Waegezelle verpolt?)
