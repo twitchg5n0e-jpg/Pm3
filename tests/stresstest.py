@@ -168,12 +168,17 @@ class Handy:
             for e in ("csv", "diagramme", "zip"):
                 async with self.s.get(f"{URL}/{e}?name={self.csv}", ssl=SSL) as r:
                     inhalt = await r.read()
-                    if r.status != 200 or len(inhalt) < 500:
+                    # Die CSV hat seit dem neuen Format (03.12.2026) nur Kopf + Messzeilen: ohne Punkte ~50 B
+                    if r.status != 200 or len(inhalt) < (30 if e == "csv" else 500):
                         problem(f"Test {nr}: /{e} -> {r.status}, {len(inhalt)} B")
             pfad = ORDNER / "daten" / "messungen" / f"{self.csv}.csv"
             text = pfad.read_text(encoding="utf-8-sig") if pfad.exists() else ""
-            if "MESSDATEN;" not in text or "Ende;" not in text:
-                problem(f"Test {nr}: CSV unvollstaendig ({pfad.name})")
+            # Neues Format: Kopf "L;B;T;Name", Werte, zwei Leerzeilen, dann "Nr;Zeit ms;Weg mm;Kraft N" je Punkt.
+            # Bruch und Stopp haben Messpunkte; Not-Halt und Kamera-Ausfall kommen oft schon im Vorlauf.
+            zeilen = text.splitlines()
+            punkte = [z for z in zeilen[4:] if z.count(";") == 3 and z.split(";")[0].isdigit()]
+            if not text.startswith("L;B;T;Name") or len(zeilen) < 4 or (art in ("bruch", "stopp") and not punkte):
+                problem(f"Test {nr}: CSV unvollstaendig ({pfad.name}, {len(punkte)} Punkte)")
         return time.time() - t0
 
 

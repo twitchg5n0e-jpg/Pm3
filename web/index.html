@@ -166,13 +166,6 @@
     <label>Breite b (mm)<input id="breite" type="number" inputmode="decimal" min="0" step="0.1"></label>
     <label>Dicke d (mm)<input id="dicke" type="number" inputmode="decimal" min="0" step="0.01"></label>
   </div>
-  <label style="margin-top:10px">Max. Dehnung (%)<input id="maxDehnung" type="number" inputmode="decimal" min="0" step="1"></label>
-  <div class="reihe" style="margin-top:10px">
-    <label>Prüfgeschw. (mm/min)<input id="geschwindigkeit" type="number" inputmode="decimal" min="0" step="0.5" value="5"></label>
-    <label>E-Modul-Geschw. (mm/min)<input id="eGeschwindigkeit" type="number" inputmode="decimal" min="0" step="0.5" value="1"></label>
-    <label>Vorkraft (N)<input id="vorkraft" type="number" inputmode="decimal" min="0" step="0.5" value="1"></label>
-  </div>
-  <p class="hinweis">Bis 0.25 % Dehnung fährt der Motor mit der E-Modul-Geschwindigkeit (ISO 527: 1 mm/min, 0 = aus), danach mit der Prüfgeschwindigkeit.</p>
   <label style="margin-top:10px">Farbe der Probe</label>
   <div class="reiter" id="farbeWahl">
     <button type="button" data-farbe="schwarz"><i style="background:#000"></i>Schwarz</button>
@@ -181,7 +174,7 @@
   <!-- Keine Voreinstellung: Die Linienerkennung sucht nur die Striche, die zur Farbe passen
        (schwarze Probe: helle Striche). Eine falsche Voreinstellung fände gar nichts. -->
   <input type="hidden" id="farbe" value="">
-  <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung.
+  <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung (aus der Probenlänge berechnet: so weit, wie der Prüfstand fahren kann).
     Die Dehnung bezieht sich auf den Abstand der zwei Linien bei Vorkraft (Messlänge L0, misst die Kamera).</p>
   <p class="hinweis" style="margin-top:14px">Ist die Probe fest eingespannt?</p>
   <button id="kameraAnsicht" style="width:100%; margin-top:8px">Kamera-Ansicht</button>
@@ -257,6 +250,12 @@ const $ = id => document.getElementById(id);
 const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
+const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
+const PRUEFGESCHWINDIGKEIT = 50;           // mm/min, der ganze Test mit derselben Geschwindigkeit (weiches TPU)
+// Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
+// Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
+const KLEMMEN_ABSTAND_MAX_MM = 440;
+const RESERVE_MM = 5;                      // so viel vor dem Endschalter aufhoeren
                                            // index.html?ansicht=alle  -> alle Ansichten untereinander
 
 // =====================================================================
@@ -274,8 +273,12 @@ function probe() {
   const L = parseFloat($('laenge').value) || 0;
   const b = parseFloat($('breite').value) || 0;
   const d = parseFloat($('dicke').value) || 0;
-  const maxProzent = parseFloat($('maxDehnung').value) || 0;
+  const maxProzent = maxDehnungAuto(L);   // nicht einstellbar: so weit, wie der Pruefstand fahren kann
   return { L, b, d, A: b * d, maxProzent, maxWegMm: L * maxProzent / 100 };
+}
+// Max. Dehnung, bis zu der der Pruefstand fahren kann, wenn die Probe mit der Laenge L eingespannt ist (ganze %)
+function maxDehnungAuto(L) {
+  return L > 0 ? Math.max(0, Math.floor((KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L) / L * 100)) : 0;
 }
 function testName() { return $('testname').value.trim(); }
 function material() { return $('material').value.trim(); }
@@ -350,7 +353,8 @@ function zeichne() {
 
   const links = 44, unten = 26, oben = 8, rechts = 16;
   const bw = w - links - rechts, bh = h - oben - unten;
-  const xMax = Math.max(probe().maxProzent || 10, ...xWerte) || 10;
+  // Achse waechst mit den Messwerten (nicht bis max. Dehnung: bei weichem TPU 600 %, der Anfang waere unlesbar)
+  const xMax = Math.max(10, ...xWerte) * 1.1;
   const yMax = Math.max(1, ...yWerte) * 1.1;
   const x = v => links + v / xMax * bw;
   const y = v => oben + bh - v / yMax * bh;
@@ -755,11 +759,17 @@ $('kameraAnsicht').onclick = () => {
   const p = probe();
   // Alle Felder muessen ausgefuellt sein (Zahlen > 0), sonst nicht in die Kamera-Ansicht
   const felder = { testname: 'Name des Tests', material: 'Material', laenge: 'Länge L', breite: 'Breite b',
-                   dicke: 'Dicke d', maxDehnung: 'Max. Dehnung', farbeWahl: 'Farbe der Probe' };
+                   dicke: 'Dicke d', farbeWahl: 'Farbe der Probe' };
   const leer = Object.keys(felder).filter(id =>
     id === 'testname' ? !testName() : id === 'material' ? !material() : id === 'farbeWahl' ? !farbe()
       : !(parseFloat($(id).value) > 0));
   Object.keys(felder).forEach(id => $(id).classList.toggle('fehlt', leer.includes(id)));
+  // Probe zu lang: dann bleibt dem Pruefstand kein Weg zum Ziehen (Max. Dehnung 0)
+  if (!leer.length && !(p.maxProzent > 0)) {
+    $('laenge').classList.add('fehlt'); $('laenge').focus();
+    $('meldung').textContent = `Probe zu lang: höchstens ${KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM} mm passen in den Prüfstand`;
+    return;
+  }
   if (leer.length) {
     $(leer[0]).focus();
     $('meldung').textContent = 'Bitte ausfüllen: ' + leer.map(id => felder[id]).join(', ');
@@ -771,9 +781,11 @@ $('kameraAnsicht').onclick = () => {
   befehl('set material ' + material().replace(/\s+/g, '_'));
   befehl('set maxdehnung ' + p.maxProzent);
   befehl('set farbe ' + farbe());
-  befehl('set geschwindigkeit ' + (parseFloat($('geschwindigkeit').value) || 5));
-  befehl('set vorkraft ' + (parseFloat($('vorkraft').value) || 0));
-  befehl('set egeschwindigkeit ' + (parseFloat($('eGeschwindigkeit').value) || 0));
+  // Fest, nicht auf dem Handy einstellbar: konstante Geschwindigkeit (egeschwindigkeit 0 = kein langsamer
+  // E-Modul-Abschnitt am Anfang), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
+  befehl('set geschwindigkeit ' + PRUEFGESCHWINDIGKEIT);
+  befehl('set egeschwindigkeit 0');
+  befehl('set vorkraft ' + VORKRAFT_N);
   if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
   if (zustand === 'BEREIT') befehl('weiter');   // C++: BEREIT -> EINSPANNEN
   befehl('eingespannt');     // C++: EINSPANNEN -> KAMERA, dann wechselt die Ansicht
@@ -825,7 +837,7 @@ $('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
   befehl('quittieren');
 };
 
-['laenge', 'breite', 'dicke', 'maxDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
+['laenge', 'breite', 'dicke', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
   zeigeProbe();
 }));
