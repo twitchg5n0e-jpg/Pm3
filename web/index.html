@@ -251,7 +251,10 @@ const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
-const PRUEFGESCHWINDIGKEIT = 50;           // mm/min, der ganze Test mit derselben Geschwindigkeit (weiches TPU)
+// Pruefgeschwindigkeit (mm/min) nach Material: steife Kunststoffe (PLA, PETG, ...) den ganzen Test mit 2 mm/min
+// (eModul 0 = kein eigener E-Modul-Abschnitt). Weiches TPU dehnt sich sehr weit: schneller.
+const GESCHWINDIGKEIT = { standard: { pruef: 2, eModul: 0 }, TPU: { pruef: 50, eModul: 0 } };
+function geschwindigkeit() { return /tpu/i.test(material()) ? GESCHWINDIGKEIT.TPU : GESCHWINDIGKEIT.standard; }
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
 const KLEMMEN_ABSTAND_MAX_MM = 440;
@@ -781,10 +784,11 @@ $('kameraAnsicht').onclick = () => {
   befehl('set material ' + material().replace(/\s+/g, '_'));
   befehl('set maxdehnung ' + p.maxProzent);
   befehl('set farbe ' + farbe());
-  // Fest, nicht auf dem Handy einstellbar: konstante Geschwindigkeit (egeschwindigkeit 0 = kein langsamer
-  // E-Modul-Abschnitt am Anfang), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
-  befehl('set geschwindigkeit ' + PRUEFGESCHWINDIGKEIT);
-  befehl('set egeschwindigkeit 0');
+  // Fest, nicht auf dem Handy einstellbar: Geschwindigkeit nach Material (oben, GESCHWINDIGKEIT; egeschwindigkeit
+  // 0 = kein langsamer E-Modul-Abschnitt), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
+  const v = geschwindigkeit();
+  befehl('set geschwindigkeit ' + v.pruef);
+  befehl('set egeschwindigkeit ' + v.eModul);
   befehl('set vorkraft ' + VORKRAFT_N);
   if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
   if (zustand === 'BEREIT') befehl('weiter');   // C++: BEREIT -> EINSPANNEN

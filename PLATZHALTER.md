@@ -5,15 +5,15 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 
 ## Muss vor dem ersten echten Test bestimmt werden
 
-### 1. Weg pro Motorschritt – `WEG_PRO_SCHRITT_MM`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 56
-- **Jetzt:** `0.000625` mm (angenommen: 2 mm Spindelsteigung, 200 Schritte/Umdrehung, 1/16 Mikroschritt)
+### 1. Weg pro Motorschritt – Spindelsteigung und Übersetzung
+- **Wo:** `steuerung/src/hardware/pins.hpp`, `SPINDEL_STEIGUNG_MM` und `UEBERSETZUNG` (daraus `WEG_PRO_SCHRITT_MM`)
+- **Jetzt:** Steigung `2` mm (angenommen), `UEBERSETZUNG = 1` (Platzhalter, der Antrieb hat eine Übersetzung),
+  200 Schritte/Umdrehung, 1/16 Mikroschritt → `WEG_PRO_SCHRITT_MM = 2 / (200 * 16 * 1) = 0.000625` mm
 - **Wofür:** Daraus wird die Zuggeschwindigkeit (mm/min) in die Schrittperiode umgerechnet und die
-  Höchstgeschwindigkeit begrenzt (`60e6 * WEG_PRO_SCHRITT_MM / SCHRITT_PERIODE_MIN_US` = 75 mm/min).
-  Die Dehnung misst die Kamera, die ist davon nicht betroffen.
-- **So bestimmen:** In `werkzeuge/motor_tasten` `make schritte N=10000` (fährt genau 10 000 Schritte rechts, dann Ende;
-  `N=-10000` = links). Den Weg der Klemme vorher und nachher mit dem Messschieber messen, Weg / Schritte eintragen.
-  Mikroschritt-Einstellung des DRV8434S beachten.
+  Höchstgeschwindigkeit begrenzt (`60e6 * WEG_PRO_SCHRITT_MM / SCHRITT_PERIODE_MIN_US` = 75 mm/min / Übersetzung).
+  Mit falscher Übersetzung fährt der Test entsprechend zu schnell oder zu langsam. Die Dehnung misst die Kamera.
+- **So prüfen:** In `werkzeuge/motor_tasten` `make schritte N=10000` (fährt genau 10 000 Schritte rechts;
+  `N=-10000` = links). Den Weg der Klemme vorher und nachher messen: Weg / 10 000 muss `WEG_PRO_SCHRITT_MM` geben.
 
 ### 2. Kraftfaktor der Wägezelle – `WAEGEZELLE_FAKTOR_N`
 - **Wo:** `steuerung/src/hardware/pins.hpp`, ab Zeile 122
