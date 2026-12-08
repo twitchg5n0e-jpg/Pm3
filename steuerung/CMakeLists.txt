@@ -18,6 +18,7 @@ set(QUELLEN
   src/messung/auswertung.cpp
   src/messung/csv.cpp
   src/pruefung/ablauf.cpp
+  src/hardware/bedienung/bedienung.cpp
   src/hardware/motor/motor.cpp
   src/hardware/sensoren/endschalter.cpp
   src/hardware/sensoren/waegezelle.cpp

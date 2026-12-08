@@ -8,7 +8,7 @@ und speichert jeden Test als CSV.
 [Zusammenspiel](#zusammenspiel) · [Ablauf eines Tests](#ablauf-eines-tests) · [Prüfung und Messdaten](#prüfung-und-messdaten) ·
 [Probe und Markierungen](#probe-und-markierungen) · [Ohne Prüfstand testen](#ohne-prüfstand-testen)
 
-Was noch geschätzt oder nicht umgesetzt ist, steht in [`PLATZHALTER.md`](PLATZHALTER.md).
+Was noch geschätzt oder nicht umgesetzt ist, steht in [`PLATZHALTER.md`](PLATZHALTER.md). Die Belegung der Pins (Motor, Wägezelle, Endschalter, LEDs, Taster) steht in [`PINMAP.md`](PINMAP.md).
 
 ## Starten
 
@@ -54,6 +54,7 @@ Pm3/
 │   │   ├── pruefung/ablauf      was in jedem Zustand geprüft, gemessen und gefahren wird
 │   │   ├── hardware/
 │   │   │   ├── pins.hpp         alle Pins und Hardware-Werte an einem Ort
+│   │   │   ├── bedienung/       LEDs, Taster Start / Up / Down, Not-Aus, Schlüsselschalter
 │   │   │   ├── gpio/            Pins des Raspberry Pi 4 schalten und lesen
 │   │   │   ├── motor/           Schrittmotor mit Treiber DRV8434S
 │   │   │   └── sensoren/        Wägezelle (HX711) und Endschalter

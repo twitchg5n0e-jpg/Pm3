@@ -14,8 +14,15 @@ namespace ablauf {
 // Motorweg nachfuehren und neue Kraft lesen – die Kraft nur, wenn die Waegezelle schon einen neuen Wert hat (wartet nicht)
 void werteLesen(Waegezelle& waage);
 
-// Gibt es einen Fehler (Ueberlast, Waegezelle weg, Motortreiber, Befehl "nothalt")? Dann die Ursache.
+// Gibt es einen Fehler (Ueberlast, Waegezelle weg, Motortreiber, Not-Aus, Befehl "nothalt")? Dann die Ursache.
 std::optional<std::string> fehlerPruefen(const Befehl& befehl);
+
+// Bedienelemente am Pruefstand (hardware/bedienung), in jedem Durchlauf aufrufen:
+// LEDs passend zum Zustand schalten
+void ledsSetzen();
+// Taster Up / Down: Klemme von Hand fahren, solange gedrueckt (nicht im Test, nicht im Fehler, hoechstens
+// HANDFAHRT_MAX_KRAFT_N)
+void handfahrt();
 
 // --- EINSPANNEN ---
 
