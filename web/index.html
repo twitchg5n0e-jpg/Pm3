@@ -251,9 +251,9 @@ const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
-// Pruefgeschwindigkeit (mm/min) nach Material, angelehnt an ISO 527: steife Kunststoffe (PLA, PETG, ...)
-// langsam, mit 1 mm/min bis 0.25 % Dehnung fuer den E-Modul. Weiches TPU dehnt sich sehr weit: schneller.
-const GESCHWINDIGKEIT = { standard: { pruef: 5, eModul: 1 }, TPU: { pruef: 50, eModul: 0 } };
+// Pruefgeschwindigkeit (mm/min) nach Material: steife Kunststoffe (PLA, PETG, ...) den ganzen Test mit 2 mm/min
+// (eModul 0 = kein eigener E-Modul-Abschnitt). Weiches TPU dehnt sich sehr weit: schneller.
+const GESCHWINDIGKEIT = { standard: { pruef: 2, eModul: 0 }, TPU: { pruef: 50, eModul: 0 } };
 function geschwindigkeit() { return /tpu/i.test(material()) ? GESCHWINDIGKEIT.TPU : GESCHWINDIGKEIT.standard; }
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
