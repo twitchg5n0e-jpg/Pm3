@@ -120,10 +120,19 @@ constexpr unsigned HX711_TAKT_US = 1;
 constexpr unsigned HX711_TIMEOUT_MS = 200;
 
 // Kalibrierformel der Waegezelle:  F = -256.39 * (x - x0)
-//   x  = Rohwert des HX711
-//   x0 = Rohwert ohne Last; wird beim Start der Steuerung tariert (Waegezelle::tarieren(), ohne Last!)
+//   x  = Brueckenspannung am HX711-Eingang in mV (wie sie das Programm "Motor und dehnmessstreifen/src/dms.cpp"
+//        als U anzeigt: Rohwert / 2^23 * 0.5 * AVDD / Verstaerkung)
+//   x0 = Spannung ohne Last; wird beim Start der Steuerung tariert (Waegezelle::tarieren(), ohne Last!)
 //   F  = Kraft in N
-constexpr double WAEGEZELLE_FAKTOR_N = -256.39;
+// ANNAHME: x ist in mV. War x bei der Kalibrierung etwas anderes, nur HX711_MV_PRO_COUNT anpassen
+// (x = Rohwert direkt: HX711_MV_PRO_COUNT = 1).
+constexpr double WAEGEZELLE_N_PRO_MV = -256.39;   // Steigung der Kalibrierformel (N pro mV)
+// Gleiche Werte wie in dms.cpp, mit denen die Formel gemessen wurde (HX711_AVDD_V = HX_AVDD, Kanal A).
+constexpr double HX711_AVDD_V = 4.3;              // analoge Speisung des HX711 (V)
+constexpr double HX711_VERSTAERKUNG = 128;        // passt zu HX711_TAKTE = 25
+constexpr double HX711_MV_PRO_COUNT = 0.5 * HX711_AVDD_V / HX711_VERSTAERKUNG * 1000.0 / 8388608.0;  // ca. 2.0e-6 mV
+// Daraus N pro Rohwert (ca. -5.13e-4 N): Vollausschlag des HX711 (16.8 mV) = ca. 4300 N
+constexpr double WAEGEZELLE_FAKTOR_N = WAEGEZELLE_N_PRO_MV * HX711_MV_PRO_COUNT;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten
 // lag die Kurve in der Simulation bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).

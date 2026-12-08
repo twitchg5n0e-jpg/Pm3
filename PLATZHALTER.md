@@ -6,7 +6,7 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 ## Muss vor dem ersten echten Test bestimmt werden
 
 ### 1. Weg pro Motorschritt – `WEG_PRO_SCHRITT_MM`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 44
+- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 56
 - **Jetzt:** `0.000625` mm (angenommen: 2 mm Spindelsteigung, 200 Schritte/Umdrehung, 1/16 Mikroschritt)
 - **Wofür:** Daraus wird die Zuggeschwindigkeit (mm/min) in die Schrittperiode umgerechnet und die
   Höchstgeschwindigkeit begrenzt (`60e6 * WEG_PRO_SCHRITT_MM / SCHRITT_PERIODE_MIN_US` = 75 mm/min).
@@ -16,8 +16,10 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
   Mikroschritt-Einstellung des DRV8434S beachten.
 
 ### 2. Kraftfaktor der Wägezelle – `WAEGEZELLE_FAKTOR_N`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 79
-- **Jetzt:** `-256.39` aus der Kalibrierformel `F = -256.39 * (x - x0)` (2026-12-08). x0 wird beim Start tariert.
+- **Wo:** `steuerung/src/hardware/pins.hpp`, ab Zeile 122
+- **Jetzt:** Kalibrierformel `F = -256.39 * (x - x0)` (2026-12-08), x0 wird beim Start tariert.
+  **Annahme:** x ist die Brückenspannung in mV, wie sie `dms.cpp` als U anzeigt (AVDD 4.3 V, Verstärkung 128).
+  Das gibt ca. -5.13e-4 N pro Rohwert. War x etwas anderes, nur `HX711_MV_PRO_COUNT` in `pins.hpp` anpassen.
 - **Wofür:** Rohwert des HX711 → Newton. Alle Kräfte, Spannungen, Rm, E-Modul, Bruch- und Überlasterkennung hängen daran.
 - **So bestimmen:** `werkzeuge/motor_tasten` starten (tariert beim Start, zeigt Counts an, `DMS_FAKTOR = 1`).
   Ein bekanntes Gewicht anhängen, z. B. 1 kg = 9,81 N. Faktor = 9,81 / angezeigte Counts. Mit 2–3 Gewichten prüfen,
