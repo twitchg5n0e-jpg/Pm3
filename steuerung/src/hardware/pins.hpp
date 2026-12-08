@@ -7,15 +7,27 @@
 //   GPIO  4 -> Pin  7   DRV8434S SLP
 //   GPIO  5 -> Pin 29   DRV8434S SCLK (SPI)
 //   GPIO  6 -> Pin 31   DRV8434S SDI  (SPI, Pi -> Treiber)
+//   GPIO  7 -> Pin 26   LED gelb
+//   GPIO  8 -> Pin 24   LED gruen
+//   GPIO  9 -> Pin 21   Taster Up   (Klemme von Hand nach oben)
+//   GPIO 10 -> Pin 19   Taster Start (Test starten)
+//   GPIO 11 -> Pin 23   Taster Down (Klemme von Hand nach unten)
+//   GPIO 12 -> Pin 32   LED blau
 //   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
-//   GPIO 16 -> Pin 36   Endschalter links
 //   GPIO 17 -> Pin 11   DRV8434S STEP
+//   GPIO 20 -> Pin 38   Endschalter oben  (im Code "rechts")
+//   GPIO 21 -> Pin 40   Endschalter unten (im Code "links")
 //   GPIO 22 -> Pin 15   DRV8434S FAULT
 //   GPIO 23 -> Pin 16   HX711 DOUT
 //   GPIO 24 -> Pin 18   HX711 PD_SCK
-//   GPIO 25 -> Pin 22   Endschalter rechts
+//   GPIO 25 -> Pin 22   LED rot
 //   GPIO 26 -> Pin 37   DRV8434S SCS  (SPI Chip Select)
 //   GPIO 27 -> Pin 13   DRV8434S DIR
+//
+// Abweichung vom Schema: Die blaue LED ist dort an GPIO 1 (Pin 28) gezeichnet. GPIO 1 ist ID_SC und vom Pi
+// fuer HAT-EEPROMs reserviert, darum hier GPIO 12 (Pin 32).
+//
+// Schluesselschalter und Not-Aus haengen laut Schema in der Speisung (24 V bzw. 230 V), nicht an einem GPIO.
 
 namespace pins {
 
@@ -52,11 +64,46 @@ constexpr double SCHRITT_PERIODE_MIN_US = 500;
 constexpr double STROM_PROZENT = 50.0;
 
 // ---------------------------------------------------------------------------------------------
-// Endschalter (zwischen GPIO und GND, interner Pull-up -> betaetigt = LOW)
+// Endschalter-Module (VCC 3.3 V, GND, SGN an GPIO; interner Pull-up, betaetigt = LOW).
+// !!! Am Modul pruefen: gibt es betaetigt HIGH aus, loest der Endschalter nicht aus !!!
 // ---------------------------------------------------------------------------------------------
 
-constexpr unsigned PIN_ENDSCHALTER_RECHTS = 25;  // wird erreicht, wenn der Motor rechts dreht
-constexpr unsigned PIN_ENDSCHALTER_LINKS  = 16;  // wird erreicht, wenn der Motor links dreht
+constexpr unsigned PIN_ENDSCHALTER_RECHTS = 20;  // END-oben:  wird erreicht, wenn der Motor rechts dreht
+constexpr unsigned PIN_ENDSCHALTER_LINKS  = 21;  // END-unten: wird erreicht, wenn der Motor links dreht
+
+// ---------------------------------------------------------------------------------------------
+// Bedienelemente: 4 LEDs, Schluesselschalter, Not-Aus
+// ---------------------------------------------------------------------------------------------
+
+// LEDs: GPIO -> Vorwiderstand (z. B. 330 Ohm) -> LED -> GND. HIGH = leuchtet.
+// Ein GPIO liefert hoechstens ca. 16 mA bei 3.3 V. Meldeleuchten mit 12/24 V brauchen einen Transistor!
+constexpr unsigned PIN_LED_GRUEN = 8;   // bereit (Schluessel ein, kein Test, kein Fehler)
+constexpr unsigned PIN_LED_GELB  = 7;   // Test laeuft
+constexpr unsigned PIN_LED_ROT   = 25;  // Fehler oder Not-Aus
+constexpr unsigned PIN_LED_BLAU  = 12;  // Kamera sieht die Probe (Marker im Bild, Linienpaar wird verfolgt)
+
+// Schluesselschalter: Schliesser zwischen GPIO und GND, interner Pull-up. "ein" = LOW.
+// Ohne Freigabe startet kein Test; wird er waehrend des Tests ausgeschaltet, bricht der Test ab.
+// Laut Schema schaltet der Schluesselschalter die 24 V (und damit auch den Pi): kein GPIO, darum false.
+constexpr unsigned PIN_SCHLUESSEL = 18;
+constexpr bool SCHLUESSEL_VORHANDEN = false;  // true = zusaetzlich an diesem GPIO verdrahtet
+
+// Not-Aus: OEFFNER zwischen GPIO und GND, interner Pull-up. Normal = LOW, gedrueckt oder Kabel ab = HIGH.
+// !!! Der Not-Aus muss mit einem zweiten Kontakt die Motorspannung direkt trennen. Dieser Pin meldet es nur. !!!
+// Laut Schema trennt der Not-Aus die 230 V vor dem Netzteil (und damit auch den Pi): kein GPIO, darum false.
+constexpr unsigned PIN_NOTAUS = 19;
+constexpr bool NOTAUS_VORHANDEN = false;     // true = zusaetzlich an diesem GPIO verdrahtet
+
+// Taster Up / Down: Klemme von Hand fahren, solange der Taster gedrueckt ist (nicht waehrend eines Tests).
+// Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrueckt = HIGH. Nicht verdrahtet = nie gedrueckt.
+constexpr unsigned PIN_TASTER_UP   = 9;   // faehrt wie "rechts" (Richtung Endschalter oben)
+constexpr unsigned PIN_TASTER_DOWN = 11;  // faehrt wie "links"  (Richtung Endschalter unten)
+
+// Taster Start: startet den Test (wie der Befehl "start"). Verdrahtet wie Up / Down: 3.3 V -> Taster -> GPIO.
+constexpr unsigned PIN_TASTER_START = 10;
+
+// So lange muss ein Eingang den neuen Pegel haben, bis er gilt (ms). Gegen Prellen und Stoerungen.
+constexpr unsigned ENTPRELL_MS = 10;
 
 // ---------------------------------------------------------------------------------------------
 // Waegezelle / Dehnmessstreifen mit HX711
@@ -72,8 +119,20 @@ constexpr unsigned HX711_TAKT_US = 1;
 // So lange wird auf einen Messwert gewartet (ms). Der HX711 liefert 10 Werte/s (RATE auf GND).
 constexpr unsigned HX711_TIMEOUT_MS = 200;
 
-// Umrechnung Rohwert -> Newton (N pro Count). Mit Waegezelle::kalibrieren() bestimmen und hier eintragen.
-constexpr double WAEGEZELLE_FAKTOR_N = 0.0001;
+// Kalibrierformel der Waegezelle:  F = -256.39 * (x - x0)
+//   x  = Brueckenspannung am HX711-Eingang in mV (wie sie das Programm "Motor und dehnmessstreifen/src/dms.cpp"
+//        als U anzeigt: Rohwert / 2^23 * 0.5 * AVDD / Verstaerkung)
+//   x0 = Spannung ohne Last; wird beim Start der Steuerung tariert (Waegezelle::tarieren(), ohne Last!)
+//   F  = Kraft in N
+// ANNAHME: x ist in mV. War x bei der Kalibrierung etwas anderes, nur HX711_MV_PRO_COUNT anpassen
+// (x = Rohwert direkt: HX711_MV_PRO_COUNT = 1).
+constexpr double WAEGEZELLE_N_PRO_MV = -256.39;   // Steigung der Kalibrierformel (N pro mV)
+// Gleiche Werte wie in dms.cpp, mit denen die Formel gemessen wurde (HX711_AVDD_V = HX_AVDD, Kanal A).
+constexpr double HX711_AVDD_V = 4.3;              // analoge Speisung des HX711 (V)
+constexpr double HX711_VERSTAERKUNG = 128;        // passt zu HX711_TAKTE = 25
+constexpr double HX711_MV_PRO_COUNT = 0.5 * HX711_AVDD_V / HX711_VERSTAERKUNG * 1000.0 / 8388608.0;  // ca. 2.0e-6 mV
+// Daraus N pro Rohwert (ca. -5.13e-4 N): Vollausschlag des HX711 (16.8 mV) = ca. 4300 N
+constexpr double WAEGEZELLE_FAKTOR_N = WAEGEZELLE_N_PRO_MV * HX711_MV_PRO_COUNT;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten
 // lag die Kurve in der Simulation bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).

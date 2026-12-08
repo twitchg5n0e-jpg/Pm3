@@ -249,7 +249,10 @@ def prozesse():
             continue
         aus = subprocess.run(["ps", "-o", "rss=,pcpu=", "-p", pid[0]], capture_output=True, text=True).stdout.split()
         werte[name] = (int(pid[0]), int(aus[0]) // 1024, float(aus[1])) if aus else None
-    temp = int(pathlib.Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+    try:   # nur auf dem Pi (bzw. Linux mit Temperatursensor), am Laptop oder in einer VM oft nicht vorhanden
+        temp = int(pathlib.Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+    except (OSError, ValueError):
+        temp = float("nan")
     return werte, temp
 
 

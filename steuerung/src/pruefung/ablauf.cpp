@@ -9,6 +9,7 @@
 
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
+#include "hardware/bedienung/bedienung.hpp"
 #include "hardware/motor/motor.hpp"
 #include "messung/auswertung.hpp"
 #include "messung/csv.hpp"
@@ -163,6 +164,7 @@ void werteLesen(Waegezelle& waage) {
 
 std::optional<std::string> fehlerPruefen(const Befehl& befehl) {
     if (befehl.ist("nothalt")) return "Not-Halt";
+    if (bedienung::notAus()) return "Not-Aus gedrueckt";
     // uebersteuert: Der ADC ist am Anschlag, die wahre Kraft kann viel groesser sein. Mit dem Faktor in pins.hpp liegt
     // der Anschlag unter UEBERLAST_N: ohne diese Pruefung kaeme die Ueberlast nie.
     if (werte.uebersteuert || std::fabs(werte.kraftRoh) > einstellung::UEBERLAST_N) return "Kraft zu gross (Ueberlast)";
@@ -170,6 +172,48 @@ std::optional<std::string> fehlerPruefen(const Befehl& befehl) {
         return "Waegezelle antwortet nicht";
     if (motor::fehler()) return "Motortreiber meldet FAULT";
     return std::nullopt;
+}
+
+void ledsSetzen() {
+    const bool rot = zustand == Zustand::FEHLER || bedienung::notAus();
+    const bool gelb = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
+    // Blau = Kamera sieht die Probe. In KAMERA genau dann, wenn Start den Test starten wuerde (gleiche Bedingungen
+    // wie startErlaubt). Im Test, solange der Linienabstand frisch ist: geht Blau aus, fehlt der Weg.
+    bool blau = false;
+    if (zustand == Zustand::KAMERA)
+        blau = eingabe.bestaetigt && eingabe.marker && eingabe.linien && werte.optikAktuell() && bedienung::freigabe();
+    else if (zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG)
+        blau = werte.optikAktuell();
+    bedienung::leds(!rot && !gelb && bedienung::freigabe(), gelb, rot, blau);
+}
+
+// Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
+// Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
+// die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
+// Am Endschalter haelt der Motor von selbst an (motor.cpp).
+void handfahrt() {
+    static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
+    static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
+    const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::EINSPANNEN || zustand == Zustand::KAMERA ||
+                         zustand == Zustand::ENDE;
+    char wunsch = erlaubt ? bedienung::handfahrt() : 0;
+    const bool zuVielKraft = (wunsch == 'r' && werte.kraftRoh >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
+                             (wunsch == 'l' && werte.kraftRoh <= -einstellung::HANDFAHRT_MAX_KRAFT_N);
+    if (zuVielKraft && !gesperrt) {
+        char text[100];
+        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraftRoh,
+                      einstellung::HANDFAHRT_MAX_KRAFT_N);
+        meldungen::hinweis(text);
+    }
+    gesperrt = zuVielKraft;
+    if (zuVielKraft) wunsch = 0;
+    if (wunsch == faehrt) return;
+    if (faehrt) motor::stop();
+    if (wunsch) {
+        motor::start(wunsch, schrittPeriodeUs(einstellung::HANDFAHRT_MM_MIN));
+        std::printf("   Handfahrt %s\n", wunsch == 'r' ? "Up" : "Down");
+    }
+    faehrt = wunsch;
 }
 
 bool klemmenPositionieren() {
@@ -195,6 +239,7 @@ void kameraBefehl(const Befehl& befehl) {
 bool startErlaubt() {
     // Auch in KAMERA kann noch "set" kommen (z. B. eine zu hohe Geschwindigkeit): sonst liefe der Test mit dem alten Wert
     if (!befehle::eingabeVollstaendig()) return false;
+    if (!bedienung::freigabe()) return meldungen::hinweis("Schluesselschalter ist aus"), false;
     if (!eingabe.bestaetigt) return meldungen::hinweis("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
     if (einstellung::MARKER_NOETIG && !eingabe.marker)
         return meldungen::hinweis("Die 4 Marker sind nicht im Bild"), false;
@@ -231,6 +276,7 @@ void testStarten() {
 std::optional<Ende> pruefschritt(const Befehl& befehl) {
     kameraUeberwachen();
     if (befehl.ist("stopp")) return stopp("Abgebrochen");
+    if (!bedienung::freigabe()) return stopp("Abgebrochen: Schluesselschalter aus");
     if (!motor::laeuft()) {  // Motor hat selbst angehalten: Treiberfehler oder Endschalter
         // Auch ein kurzer FAULT, der schon wieder weg ist (sonst hiesse es "Endschalter erreicht")
         if (motor::fehler() || motor::wegenFehlerGestoppt()) return fehler("Motortreiber meldet FAULT");

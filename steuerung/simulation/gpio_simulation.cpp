@@ -172,6 +172,9 @@ bool lesen(unsigned pin) {
         case pins::PIN_ENDSCHALTER_RECHTS:
         case pins::PIN_ENDSCHALTER_LINKS:   // gedrueckt = LOW
             return schritte.load() < ENDSCHALTER_SCHRITTE;
+        case pins::PIN_TASTER_UP:
+        case pins::PIN_TASTER_DOWN:
+        case pins::PIN_TASTER_START: return false;   // Taster nach 3.3 V: nie gedrueckt (Start kommt per Befehl)
         default: return true;   // FAULT ist aktiv LOW: HIGH = kein Fehler
     }
 }

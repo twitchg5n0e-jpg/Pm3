@@ -1,0 +1,128 @@
+SIMULATION: Motor, Waegezelle und Endschalter sind simuliert (keine echte Hardware).
+Bereit. Zustand BEREIT – Befehle eintippen + Enter, Ctrl+C = Ende
+[BEREIT] F = 0.000 N  Linienabstand -  Motor steht
+   Netz: verbunden
+   abgelehnt: Ungueltige Geschwindigkeit (0.01 bis 75 mm/min)
+   abgelehnt: Laenge, Breite und Dicke der Probe fehlen
+[BEREIT] F = 0.019 N  Linienabstand = 20.0022 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+[KAMERA] F = 0.068 N  Linienabstand = 19.9931 mm  Motor steht
+   abgelehnt: Linienpaar nicht bestaetigt oder gerade nicht sichtbar
+[KAMERA] F = 0.003 N  Linienabstand -  Motor steht
+[KAMERA] F = 0.034 N  Linienabstand = 19.9991 mm  Motor steht
+[KAMERA] F = 0.058 N  Linienabstand = 20.0011 mm  Motor steht
+   KAMERA -> NULLEN
+DRV8434S: Strom = 50.00 % (CTRL1 = 0x80), CTRL2 = 0x80 (Bit 7 muss 1 sein)
+   NULLEN -> PRUEFUNG
+[PRUEFUNG] F = 0.027 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.103 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.027 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.051 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = 0.063 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = 0.007 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.159 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = 0.027 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.061 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.065 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.028 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.178 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.128 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.101 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.009 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.115 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = -0.011 N  Weg = 0.0000 mm  Motor laeuft
+[PRUEFUNG] F = 0.026 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 19.995 mm
+[PRUEFUNG] F = 6.801 N  Weg = 0.0020 mm  Motor laeuft
+[PRUEFUNG] F = 14.642 N  Weg = 0.0171 mm  Motor laeuft
+[PRUEFUNG] F = 22.728 N  Weg = 0.0182 mm  Motor laeuft
+[PRUEFUNG] F = 30.809 N  Weg = 0.0316 mm  Motor laeuft
+[PRUEFUNG] F = 38.866 N  Weg = 0.0407 mm  Motor laeuft
+[PRUEFUNG] F = 46.906 N  Weg = 0.0397 mm  Motor laeuft
+   E-Modul-Bereich fertig: weiter mit 20.0 mm/min
+[PRUEFUNG] F = 170.935 N  Weg = 0.1509 mm  Motor laeuft
+[PRUEFUNG] F = 278.265 N  Weg = 0.2732 mm  Motor laeuft
+[PRUEFUNG] F = 340.459 N  Weg = 0.4159 mm  Motor laeuft
+[PRUEFUNG] F = 372.213 N  Weg = 0.5416 mm  Motor laeuft
+   PRUEFUNG -> AUSWERTEN
+   CSV gespeichert: daten/messungen/ablauf_normal.csv
+   AUSWERTEN -> ENDE
+   ERGEBNIS: Bruch erkannt · Fmax 378.0 N · Rm 47.25 MPa bei 2.97 % · Bruch bei 2.97 % (47.25 MPa)
+   ENDE -> BEREIT
+[BEREIT] F = -0.046 N  Linienabstand = 20.5973 mm  Motor steht
+[BEREIT] F = 0.059 N  Linienabstand = 20.6018 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+   KAMERA -> NULLEN
+   NULLEN -> PRUEFUNG
+[PRUEFUNG] F = 0.064 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 20.013 mm
+[PRUEFUNG] F = 62.866 N  Weg = 0.0350 mm  Motor laeuft
+[PRUEFUNG] F = 203.358 N  Weg = 0.1769 mm  Motor laeuft
+   PRUEFUNG -> AUSWERTEN
+   CSV gespeichert: daten/messungen/ablauf_normal_2.csv
+   AUSWERTEN -> ENDE
+   ERGEBNIS: Abgebrochen · Fmax 226.1 N · Rm 28.26 MPa bei 0.97 % · kein Bruch
+   ENDE -> BEREIT
+[BEREIT] F = 231.327 N  Linienabstand = 20.3060 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+[KAMERA] F = 0.028 N  Linienabstand = 19.9984 mm  Motor steht
+   KAMERA -> NULLEN
+   NULLEN -> PRUEFUNG
+[PRUEFUNG] F = -0.041 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 19.998 mm
+   PRUEFUNG -> AUSWERTEN
+   CSV gespeichert: daten/messungen/ablauf_maxkraft.csv
+   AUSWERTEN -> ENDE
+   ERGEBNIS: Max. Kraft erreicht · Fmax 110.6 N · Rm 13.83 MPa bei 0.40 % · kein Bruch
+   ENDE -> BEREIT
+[BEREIT] F = 110.649 N  Linienabstand = 20.1146 mm  Motor steht
+[BEREIT] F = -0.005 N  Linienabstand = 20.2531 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+   KAMERA -> NULLEN
+   NULLEN -> PRUEFUNG
+[PRUEFUNG] F = 0.078 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 20.011 mm
+[PRUEFUNG] F = 28.199 N  Weg = 0.0117 mm  Motor laeuft
+[PRUEFUNG] F = 176.217 N  Weg = 0.1303 mm  Motor laeuft
+   PRUEFUNG -> AUSWERTEN
+   CSV gespeichert: daten/messungen/ablauf_maxdehnung.csv
+   AUSWERTEN -> ENDE
+   ERGEBNIS: Max. Dehnung erreicht · Fmax 224.2 N · Rm 28.03 MPa bei 0.91 % · kein Bruch
+   ENDE -> BEREIT
+[BEREIT] F = 234.322 N  Linienabstand = 20.2840 mm  Motor steht
+[BEREIT] F = -0.063 N  Linienabstand = 20.4168 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+   KAMERA -> NULLEN
+   NULLEN -> PRUEFUNG
+[PRUEFUNG] F = 0.020 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 20.003 mm
+[PRUEFUNG] F = 75.003 N  Weg = 0.0517 mm  Motor laeuft
+[PRUEFUNG] F = 212.660 N  Weg = 0.1421 mm  Motor laeuft
+   Kamera: kein Linienabstand – Weg wird aus dem Motor geschaetzt
+[PRUEFUNG] F = 303.628 N  Weg = 0.3225 mm  Motor laeuft
+[PRUEFUNG] F = 349.930 N  Weg = 0.4554 mm  Motor laeuft
+   PRUEFUNG -> AUSWERTEN
+   CSV gespeichert: daten/messungen/ablauf_kamera.csv
+   AUSWERTEN -> ENDE
+   ERGEBNIS: Abgebrochen: Kamera liefert keinen Linienabstand · Fmax 370.8 N · Rm 46.35 MPa bei 2.68 % · kein Bruch · Dehnung unsicher (Kamera fehlte)
+   ENDE -> BEREIT
+[BEREIT] F = 371.733 N  Linienabstand = 20.5877 mm  Motor steht
+[BEREIT] F = -0.025 N  Linienabstand = 20.6029 mm  Motor steht
+   BEREIT -> EINSPANNEN
+   EINSPANNEN -> KAMERA
+   KAMERA -> NULLEN
+   NULLEN -> PRUEFUNG
+   Kamera: Linienabstand wieder da
+[PRUEFUNG] F = 0.002 N  Weg = 0.0000 mm  Motor laeuft
+   Vorkraft 1.00 N erreicht, Messlaenge L0 = 20.000 mm
+[PRUEFUNG] F = 40.665 N  Weg = 0.0316 mm  Motor laeuft
+   FEHLER: Not-Halt
+   PRUEFUNG -> FEHLER
+   FEHLER -> BEREIT
+
+Beende ...

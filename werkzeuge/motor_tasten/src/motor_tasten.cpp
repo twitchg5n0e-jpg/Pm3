@@ -57,7 +57,9 @@ constexpr int SPI_SCLK = 5, SPI_SDI = 6, SPI_SDO = 13, SPI_SCS = 26;
 
 // Dehnmessstreifen (HX711)
 constexpr bool   DMS_AKTIV      = true;
-constexpr double DMS_FAKTOR     = 1.0;   // Counts -> Einheit (z.B. N), nach Kalibrierung anpassen
+// Kalibrierformel F = -256.39 * (x - x0), x = Brueckenspannung in mV (wie pins.hpp):
+// N pro Count = -256.39 N/mV * (0.5 * 4.3 V / 128 * 1000 / 2^23) mV/Count
+constexpr double DMS_FAKTOR     = -256.39 * (0.5 * 4.3 / 128 * 1000.0 / 8388608.0);  // Counts -> N
 constexpr int    DMS_AUSGABE_MS = 0;     // 0 = jeden Messwert ausgeben, sonst Mindestabstand in ms
 
 // ============================================================================

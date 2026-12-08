@@ -11,7 +11,15 @@
 //     │                                                                      v
 //     └──────────quittieren────────── ENDE <────────────────────────── AUSWERTEN
 //
-//   Bei einem Fehler (Ueberlast, nothalt, Motorfehler, Waegezelle weg) -> FEHLER -> quittieren -> BEREIT
+//   Bei einem Fehler (Ueberlast, Not-Aus, nothalt, Motorfehler, Waegezelle weg) -> FEHLER -> quittieren -> BEREIT
+//
+// Bedienelemente am Pruefstand (hardware/bedienung, Pins in PINMAP.md):
+//   Taster Start        startet den Test, genau wie der Knopf "Test starten" auf dem Handy (Befehl "start")
+//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt (nur wenn kein Test laeuft und kein Fehler ansteht)
+//   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus,
+//                       blau = Kamera sieht die Probe (gruen + blau: Start startet den Test)
+//   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist (falls am GPIO)
+//   Schluesselschalter  aus -> kein Start; waehrend des Tests ausgeschaltet -> Test bricht ab (falls am GPIO)
 //
 // Die Schleife in main() macht immer wieder dasselbe:
 //   1. Kraft neu lesen, Werte ausgeben
@@ -41,6 +49,7 @@
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
 #include "eingabe/befehle.hpp"
+#include "hardware/bedienung/bedienung.hpp"
 #include "hardware/motor/motor.hpp"
 #include "hardware/sensoren/waegezelle.hpp"
 #include "messung/auswertung.hpp"
@@ -120,15 +129,28 @@ int main() {
         Waegezelle waage;
         if (!waage.tarieren()) std::puts("WARNUNG: HX711 antwortet nicht – Verkabelung pruefen.");
         werte.kraftZeit = Uhr::now();
+        bedienung::einrichten();
         std::printf("Bereit. Zustand %s – Befehle eintippen + Enter, Ctrl+C = Ende\n", zustandName(zustand));
 
         while (laufen) {
             // --- 1. Kraft neu lesen und Werte ausgeben (in jedem Zustand) ---
             ablauf::werteLesen(waage);
             meldungen::datenstrom();
+            ablauf::ledsSetzen();
+            ablauf::handfahrt();
 
             // --- 2. Befehl holen (leer, wenn keiner da ist) ---
-            const Befehl befehl = befehle::holen();
+            Befehl befehl = befehle::holen();
+
+            // Taster Start am Pruefstand = Befehl "start" (wie der Knopf auf dem Handy). Kommt im selben Durchlauf
+            // ein anderer Befehl (z. B. "optik" von der Kamera), wartet der Druck bis zum naechsten Durchlauf.
+            static bool startWartet = false;
+            if (bedienung::startGedrueckt()) startWartet = true;
+            if (startWartet && befehl.wort.empty()) {
+                startWartet = false;
+                std::puts("   Taster Start");
+                befehl.wort = "start";
+            }
 
             // --- 3. Befehle, die in jedem Zustand gehen (set, stopp, optik) ---
             befehle::immerGueltige(befehl);
@@ -179,7 +201,9 @@ int main() {
 
                 case Zustand::ENDE:    // Ergebnis wird angezeigt
                 case Zustand::FEHLER:  // Motor steht, Fehler wird angezeigt
-                    if (befehl.ist("quittieren")) {
+                    if (befehl.ist("quittieren") && bedienung::notAus()) {
+                        meldungen::hinweis("Not-Aus ist noch gedrueckt");
+                    } else if (befehl.ist("quittieren")) {
                         ablauf::zuruecksetzen();  // fuer den naechsten Test alles neu eingeben
                         wechsle(Zustand::BEREIT);
                     }
@@ -195,6 +219,7 @@ int main() {
         motor::stop();
         if (zustand == Zustand::PRUEFUNG) test.grund = "Abgebrochen";  // in AUSWERTEN steht der Grund schon
         if (zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN) testAuswerten();
+        bedienung::leds(false, false, false, false);
     } catch (const std::exception& e) {
         // z. B. /dev/gpiomem fehlt
         std::fprintf(stderr, "Fehler: %s\n", e.what());
