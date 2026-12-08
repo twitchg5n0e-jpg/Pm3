@@ -72,8 +72,11 @@ constexpr unsigned HX711_TAKT_US = 1;
 // So lange wird auf einen Messwert gewartet (ms). Der HX711 liefert 10 Werte/s (RATE auf GND).
 constexpr unsigned HX711_TIMEOUT_MS = 200;
 
-// Umrechnung Rohwert -> Newton (N pro Count). Mit Waegezelle::kalibrieren() bestimmen und hier eintragen.
-constexpr double WAEGEZELLE_FAKTOR_N = 0.0001;
+// Kalibrierformel der Waegezelle:  F = -256.39 * (x - x0)
+//   x  = Rohwert des HX711
+//   x0 = Rohwert ohne Last; wird beim Start der Steuerung tariert (Waegezelle::tarieren(), ohne Last!)
+//   F  = Kraft in N
+constexpr double WAEGEZELLE_FAKTOR_N = -256.39;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten
 // lag die Kurve in der Simulation bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).

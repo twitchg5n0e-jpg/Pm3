@@ -16,8 +16,8 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
   Mikroschritt-Einstellung des DRV8434S beachten.
 
 ### 2. Kraftfaktor der Wägezelle – `WAEGEZELLE_FAKTOR_N`
-- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 76
-- **Jetzt:** `0.0001` N pro Rohwert (Schätzung)
+- **Wo:** `steuerung/src/hardware/pins.hpp`, Zeile 79
+- **Jetzt:** `-256.39` aus der Kalibrierformel `F = -256.39 * (x - x0)` (2026-12-08). x0 wird beim Start tariert.
 - **Wofür:** Rohwert des HX711 → Newton. Alle Kräfte, Spannungen, Rm, E-Modul, Bruch- und Überlasterkennung hängen daran.
 - **So bestimmen:** `werkzeuge/motor_tasten` starten (tariert beim Start, zeigt Counts an, `DMS_FAKTOR = 1`).
   Ein bekanntes Gewicht anhängen, z. B. 1 kg = 9,81 N. Faktor = 9,81 / angezeigte Counts. Mit 2–3 Gewichten prüfen,
