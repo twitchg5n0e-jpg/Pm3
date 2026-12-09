@@ -2,12 +2,13 @@
 //
 // Ablauf:
 //   1. Messschieber / Massstab an der beweglichen Klemme ansetzen, Position ablesen, Enter.
-//   2. Das Programm faehrt genau so viele Schritte, wie laut pins.hpp dem Soll-Weg entsprechen (Zugrichtung).
+//   2. Das Programm faehrt genau so viele Schritte, wie laut pins.hpp dem Soll-Weg entsprechen. Richtung: gegen
+//      die Zugrichtung (Klemmen fahren zusammen), mit dem 3. Argument "zug" in Zugrichtung.
 //   3. Gemessenen Weg eintippen. Das Programm rechnet den echten Weg pro Schritt aus, vergleicht ihn mit pins.hpp
 //      und sagt, welche Untersetzung dazu passt.
 //   4. Auf Wunsch zurueckfahren und noch einmal messen. Am Ende kommt der Mittelwert aller Messungen.
 //
-// Aufruf: weg_kalibrieren [Soll-Weg mm] [Geschwindigkeit mm/min]     (Standard: 15 mm, 20 mm/min)
+// Aufruf: weg_kalibrieren [Soll-Weg mm] [Geschwindigkeit mm/min] [gegen|zug]   (Standard: 15 mm, 20 mm/min, gegen)
 //
 // Benutzt Motor, GPIO, Endschalter und Pins direkt aus steuerung/src: gleiche Pins, gleiche Umrechnung.
 // Nicht gleichzeitig mit ./start.sh laufen lassen: beide steuern dieselben Pins.
@@ -84,13 +85,14 @@ long fahre(char richtung, long schritte, double mmProMin) {
     return gefahren();
 }
 
-void einstellungenZeigen(double sollMm, double v) {
+void einstellungenZeigen(double sollMm, double v, char richtung) {
     std::printf("Weg pro Schritt laut pins.hpp: %.9f mm\n", pins::WEG_PRO_SCHRITT_MM);
     std::printf("  = %.1f mm Spindel / (%g Schritte * %g Mikroschritte * Untersetzung %.3f)\n",
                 pins::SPINDEL_STEIGUNG_MM, pins::VOLLSCHRITTE_PRO_UMDREHUNG, pins::MIKROSCHRITTE,
                 pins::RIEMEN_UNTERSETZUNG);
-    std::printf("Soll-Weg %.2f mm = %ld Schritte, %.1f mm/min, Zugrichtung '%c'\n\n", sollMm,
-                std::lround(sollMm / pins::WEG_PRO_SCHRITT_MM), v, einstellung::ZUG_RICHTUNG);
+    std::printf("Soll-Weg %.2f mm = %ld Schritte, %.1f mm/min, Richtung '%c' (%s)\n\n", sollMm,
+                std::lround(sollMm / pins::WEG_PRO_SCHRITT_MM), v, richtung,
+                richtung == einstellung::ZUG_RICHTUNG ? "Zugrichtung" : "gegen die Zugrichtung");
 }
 
 // Ergebnis einer Messung ausgeben
@@ -119,31 +121,35 @@ int main(int argc, char** argv) {
     double sollMm = 15, v = 20;
     if (argc > 1 && (!zahl(argv[1], sollMm) || sollMm <= 0)) return std::puts("Soll-Weg muss > 0 mm sein"), 1;
     if (argc > 2 && (!zahl(argv[2], v) || v <= 0)) return std::puts("Geschwindigkeit muss > 0 mm/min sein"), 1;
+    const std::string richtungArg = argc > 3 ? argv[3] : "gegen";
+    if (richtungArg != "gegen" && richtungArg != "zug") return std::puts("Richtung: gegen oder zug"), 1;
     if (v > einstellung::GESCHWINDIGKEIT_MAX_MM_MIN) {
         std::printf("Hoechstens %.0f mm/min, nehme diese\n", einstellung::GESCHWINDIGKEIT_MAX_MM_MIN);
         v = einstellung::GESCHWINDIGKEIT_MAX_MM_MIN;
     }
 
     std::puts("=== Weg pro Motorschritt nachmessen ===");
-    einstellungenZeigen(sollMm, v);
-
-    const char zug = einstellung::ZUG_RICHTUNG;
-    const char zurueck = zug == 'r' ? 'l' : 'r';
+    // Messfahrt standardmaessig gegen die Zugrichtung, "zug" = in Zugrichtung
+    const char zugRichtung = einstellung::ZUG_RICHTUNG;
+    const char gegenRichtung = zugRichtung == 'r' ? 'l' : 'r';
+    const char hin = richtungArg == "zug" ? zugRichtung : gegenRichtung;
+    const char zurueck = hin == 'r' ? 'l' : 'r';
+    einstellungenZeigen(sollMm, v, hin);
     const long soll = std::lround(sollMm / pins::WEG_PRO_SCHRITT_MM);
     std::vector<double> ergebnisse;  // mm pro Schritt
     std::string antwort;
 
     while (!abbruch) {
         std::printf("--- Messung %zu ---\n", ergebnisse.size() + 1);
-        if (endschalterIn(zug)) {
-            std::puts("Endschalter in Zugrichtung ist gedrueckt: zuerst zurueckfahren (z. B. mit den Tastern).");
+        if (endschalterIn(hin)) {
+            std::puts("Endschalter in Fahrrichtung ist gedrueckt: zuerst zurueckfahren (z. B. mit den Tastern).");
             break;
         }
         if (!zeile("Messmittel an der Klemme ansetzen, Position ablesen. Enter = losfahren, q = Ende: ", antwort) ||
             antwort == "q")
             break;
 
-        const long gefahren = fahre(zug, soll, v);
+        const long gefahren = fahre(hin, soll, v);
         if (abbruch) break;
         std::printf("Gefahren: %ld Schritte (%.3f mm laut pins.hpp)\n", gefahren, gefahren * pins::WEG_PRO_SCHRITT_MM);
         if (gefahren < soll) std::puts("ACHTUNG: frueher angehalten. Den Weg trotzdem messen: gerechnet wird mit den "

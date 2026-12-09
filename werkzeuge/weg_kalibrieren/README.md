@@ -10,7 +10,7 @@ bleibt der Stopp**: In jeder Richtung hält der Motor dort an, das Programm meld
 ## Ablauf
 
 1. `./start.sh` beenden (beide Programme steuern dieselben Pins).
-2. `make run` (Standard: 15 mm mit 20 mm/min, in Zugrichtung).
+2. `make run` (Standard: 15 mm mit 20 mm/min, **gegen die Zugrichtung**: die Klemmen fahren zusammen).
 3. Messschieber oder Massstab an der beweglichen Klemme ansetzen, Position ablesen, **Enter**.
 4. Der Motor fährt die Schritte. Danach den gemessenen Weg eintippen (Komma geht auch: `14,9`).
 5. Das Programm zeigt:
@@ -27,6 +27,7 @@ und die Steuerung neu bauen.
 ```bash
 make run              # 15 mm, 20 mm/min
 make run WEG=30 V=40  # anderer Soll-Weg (mm) und andere Geschwindigkeit (mm/min)
+make run RICHTUNG=zug # in Zugrichtung statt dagegen
 make sim              # dasselbe ohne Hardware (simulierter Motor, Endschalter nach 365 mm)
 make clean
 ```

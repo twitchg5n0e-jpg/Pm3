@@ -17,14 +17,15 @@ build/weg_kalibrieren_sim: $(GEMEINSAM) ../../steuerung/simulation/gpio_simulati
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
-# make run WEG=20 V=30   (Soll-Weg mm, Geschwindigkeit mm/min)
+# make run WEG=20 V=30 RICHTUNG=zug   (Soll-Weg mm, Geschwindigkeit mm/min, gegen = gegen die Zugrichtung)
 WEG ?= 15
 V   ?= 20
+RICHTUNG ?= gegen
 run: build/weg_kalibrieren
-	./build/weg_kalibrieren $(WEG) $(V)
+	./build/weg_kalibrieren $(WEG) $(V) $(RICHTUNG)
 
 sim: build/weg_kalibrieren_sim
-	./build/weg_kalibrieren_sim $(WEG) $(V)
+	./build/weg_kalibrieren_sim $(WEG) $(V) $(RICHTUNG)
 
 clean:
 	rm -rf build
