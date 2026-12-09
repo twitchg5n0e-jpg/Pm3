@@ -266,8 +266,8 @@ const PRUEFGESCHWINDIGKEIT = 50;           // mm/min, der ganze Test mit derselb
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
 const KLEMMEN_ABSTAND_MAX_MM = 440;
 const RESERVE_MM = 5;                      // so viel vor dem Endschalter aufhoeren
-// Weg pro Motorschritt, gleich wie pins::WEG_PRO_SCHRITT_MM: 2 mm Spindel / (200 Schritte * 1/16 * Riemen 2.2)
-const WEG_PRO_SCHRITT_MM = 2 / (200 * 16 * 2.2);
+// Weg pro Motorschritt, gleich wie pins::WEG_PRO_SCHRITT_MM: gemessen 0.901 mm pro Motorumdrehung / (200 Schritte * 16)
+const WEG_PRO_SCHRITT_MM = 0.901 / (200 * 16);
                                            // index.html?ansicht=alle  -> alle Ansichten untereinander
 
 // =====================================================================

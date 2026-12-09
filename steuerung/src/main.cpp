@@ -140,6 +140,7 @@ int main() {
             meldungen::datenstrom();
             ablauf::ledsSetzen();
             ablauf::handfahrt();
+            ablauf::endschalterMelden();
 
             // --- 2. Befehl holen (leer, wenn keiner da ist) ---
             Befehl befehl = befehle::holen();

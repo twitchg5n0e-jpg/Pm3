@@ -174,8 +174,9 @@ Ablauf angelehnt an ISO 527.
 - **Messlänge L0** = Abstand der zwei Linien bei Vorkraft, gemessen von der Kamera (wie ein Video-Extensometer).
   Die eingegebene Probenlänge wird nur ohne Kamerawert benutzt.
 - **Geschwindigkeit**: bis 0.25 % Dehnung mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
-  Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp`: Riemen 2.2 : 1,
-  Spindel 2 mm Steigung, 200 Schritte × 1/16 Mikroschritt → 0.000284 mm pro Schritt, höchstens 85 mm/min.
+  Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp`: gemessen 0.901 mm
+  pro Motorumdrehung (Riemen nominell 2.2 : 1, Spindel 2 mm), 200 Schritte × 1/16 Mikroschritt → 0.000282 mm pro Schritt,
+  höchstens 84 mm/min. Nachmessen mit `werkzeuge/weg_kalibrieren`.
 - **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, max. Fahrweg, Stopp,
   oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: 440 mm − 5 mm − Probenlänge)
   zählt die Motorschritte seit dem Start und hält vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht.

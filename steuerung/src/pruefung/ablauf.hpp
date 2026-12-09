@@ -24,6 +24,9 @@ void ledsSetzen();
 // ist (EINSPANNEN), und nach dem Test (ENDE, zum Entlasten). Hoechstens HANDFAHRT_MAX_KRAFT_N.
 void handfahrt();
 
+// Meldet (Terminal und Handy), wenn ein Endschalter betaetigt wird: einmal pro Druck
+void endschalterMelden();
+
 // --- EINSPANNEN ---
 // Ablauf: 1. Probe oben einspannen, Befehl "oben": Kraft nullen (zieht das Gewicht der haengenden Probe ab)
 //         2. mit Up / Down die untere Klemme an die Probe fahren, unten einspannen, ohne Kraft aufzubauen

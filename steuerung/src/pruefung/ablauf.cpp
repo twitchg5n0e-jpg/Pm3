@@ -11,6 +11,8 @@
 #include "daten.hpp"
 #include "hardware/bedienung/bedienung.hpp"
 #include "hardware/motor/motor.hpp"
+#include "hardware/pins.hpp"
+#include "hardware/sensoren/endschalter.hpp"
 #include "messung/auswertung.hpp"
 #include "messung/csv.hpp"
 
@@ -207,6 +209,23 @@ void ledsSetzen() {
 // Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
 // die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
 // Am Endschalter haelt der Motor von selbst an (motor.cpp).
+void endschalterMelden() {
+    // Nur beim Betaetigen melden (Flanke frei -> gedrueckt), nicht solange er gedrueckt bleibt
+    static bool obenVorher = false, untenVorher = false;
+    const bool oben = endschalter::rechts(), unten = endschalter::links();
+    char text[80];
+    if (oben && !obenVorher) {
+        std::snprintf(text, sizeof text, "Endschalter oben betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_RECHTS);
+        meldungen::ereignis(text);
+    }
+    if (unten && !untenVorher) {
+        std::snprintf(text, sizeof text, "Endschalter unten betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_LINKS);
+        meldungen::ereignis(text);
+    }
+    obenVorher = oben;
+    untenVorher = unten;
+}
+
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
     static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)

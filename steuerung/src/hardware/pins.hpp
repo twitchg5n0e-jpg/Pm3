@@ -50,20 +50,22 @@ constexpr unsigned PIN_SPI_SCS  = 26;  // Chip Select, aktiv LOW
 constexpr bool DIR_RECHTS = true;
 
 // Weg der Klemme (Traverse) pro Schritt in mm. Daraus wird die Zuggeschwindigkeit (mm/min) in die
-// Schrittperiode umgerechnet. = Spindelsteigung / (Vollschritte pro Umdrehung * Mikroschritte * Untersetzung).
+// Schrittperiode umgerechnet. = Weg pro Motorumdrehung / (Vollschritte pro Umdrehung * Mikroschritte).
 // Pruefstand: Riemen 2.2 : 1 ins Langsame, Spindel 2 mm Steigung, Motor 200 Schritte (1.8 Grad),
-// DRV8434S 1/16 Mikroschritt (Werkseinstellung) -> 2 / (200 * 16 * 2.2) = 0.000284 mm.
-// Nachpruefen: z. B. 100000 Schritte fahren (28.4 mm) und den Weg messen.
+// DRV8434S 1/16 Mikroschritt (Werkseinstellung).
+// Gemessen am Pruefstand (09.12.2026, werkzeuge/weg_kalibrieren): 0.901 mm pro Motorumdrehung
+// (nominell 2 mm / 2.2 = 0.909 mm, also 0.9 % weniger; die echte Untersetzung ist 2 / 0.901 = 2.22).
+// -> 0.901 / (200 * 16) = 0.000281563 mm pro Schritt.
+constexpr double WEG_PRO_MOTORUMDREHUNG_MM = 0.901;  // gemessen
 constexpr double SPINDEL_STEIGUNG_MM = 2.0;
-constexpr double RIEMEN_UNTERSETZUNG = 2.2;   // Motor dreht 2.2-mal, bis die Spindel einmal dreht
+constexpr double RIEMEN_UNTERSETZUNG = SPINDEL_STEIGUNG_MM / WEG_PRO_MOTORUMDREHUNG_MM;  // gemessen 2.22 (nominell 2.2)
 constexpr double VOLLSCHRITTE_PRO_UMDREHUNG = 200;
 constexpr double MIKROSCHRITTE = 16;
-constexpr double WEG_PRO_SCHRITT_MM =
-    SPINDEL_STEIGUNG_MM / (VOLLSCHRITTE_PRO_UMDREHUNG * MIKROSCHRITTE * RIEMEN_UNTERSETZUNG);
+constexpr double WEG_PRO_SCHRITT_MM = WEG_PRO_MOTORUMDREHUNG_MM / (VOLLSCHRITTE_PRO_UMDREHUNG * MIKROSCHRITTE);
 
 // Kuerzeste erlaubte Zeit pro Schritt (us). Schneller verliert der Motor Schritte.
-// Begrenzt die hoechste Geschwindigkeit: 60e6 * WEG_PRO_SCHRITT_MM / 200 us = 85 mm/min
-// (Motor dann ca. 94 U/min, Spindel 43 U/min).
+// Begrenzt die hoechste Geschwindigkeit: 60e6 * WEG_PRO_SCHRITT_MM / 200 us = 84 mm/min
+// (Motor dann ca. 94 U/min, Spindel 42 U/min).
 constexpr double SCHRITT_PERIODE_MIN_US = 200;
 
 // Motorstrom in Prozent des Maximalstroms des Treibers (6.25 % Schritte, 6.25 … 100).
