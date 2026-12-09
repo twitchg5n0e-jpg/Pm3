@@ -23,6 +23,8 @@ constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren
 constexpr double HANDFAHRT_MAX_KRAFT_N = 5;       // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
                                                   // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende
                                                   // Richtung
+constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen halten: der Pi faehrt herunter
+                                                  // (nur vor oder nach dem Test: BEREIT, ENDE, FEHLER)
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
 constexpr double EINSPANNEN_MAX_KRAFT_N = 0.5;    // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
                                                   // haben (Zug oder Druck). Sonst mit Up / Down entlasten
@@ -34,7 +36,7 @@ constexpr double E_MODUL_BIS_PROZENT = 0.25;      // bis zu dieser Dehnung wird 
 constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den 0.25 % Dehnung
                                                   // der Probenlaenge braucht, immer noch keine 0.25 %, wird trotzdem
                                                   // auf die Pruefgeschwindigkeit umgeschaltet (sonst faehrt der
-                                                  // ganze Test mit 1 mm/min, z. B. Linien auf Papier in der Simulation)
+                                                  // ganze Test mit 1 mm/min, z. B. wenn die Kamera keine Dehnung sieht)
 constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 50 % der Hoechstkraft ...
 constexpr double BRUCH_MIN_KRAFT_N = 10;          // ... aber erst, wenn die Hoechstkraft mindestens so gross war
                                                   // (sonst waere Rauschen am Anfang schon ein "Bruch")

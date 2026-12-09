@@ -27,6 +27,11 @@ void handfahrt();
 // Meldet (Terminal und Handy), wenn ein Endschalter betaetigt wird: einmal pro Druck
 void endschalterMelden();
 
+// Up + Down zusammen HERUNTERFAHREN_HALTEN_MS lang gehalten: Pi herunterfahren. Nur vor oder nach dem Test
+// (BEREIT, ENDE, FEHLER).
+// Waehrend des Haltens blinken alle LEDs. In jedem Durchlauf der Hauptschleife aufrufen.
+void herunterfahrenPruefen();
+
 // --- EINSPANNEN ---
 // Ablauf: 1. Probe oben einspannen, Befehl "oben": Kraft nullen (zieht das Gewicht der haengenden Probe ab)
 //         2. mit Up / Down die untere Klemme an die Probe fahren, unten einspannen, ohne Kraft aufzubauen

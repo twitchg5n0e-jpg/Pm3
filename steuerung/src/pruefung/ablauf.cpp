@@ -10,6 +10,7 @@
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
 #include "hardware/bedienung/bedienung.hpp"
+#include "hardware/gpio/gpio.hpp"
 #include "hardware/motor/motor.hpp"
 #include "hardware/pins.hpp"
 #include "hardware/sensoren/endschalter.hpp"
@@ -112,7 +113,7 @@ void geschwindigkeitUmschalten(const Messpunkt& p) {
 std::string kraftPruefen() {
     auswertung::hoechstkraftNachfuehren();
     // Die Kraftgrenze gilt schon beim ersten Wert darueber: lieber einmal zu frueh aufhoeren als zu spaet (bei
-    // 20 mm/min steigt die Kraft der Probe in der Simulation um 16 N pro Wert).
+    // einer steifen Probe steigt die Kraft zwischen zwei Werten um viele N).
     if (parameter.maxKraft > 0 && werte.kraft() >= parameter.maxKraft) return "Max. Kraft erreicht";
     if (auswertung::bruchErkannt()) return "Bruch erkannt";
     return "";
@@ -192,7 +193,16 @@ std::optional<std::string> fehlerPruefen(const Befehl& befehl) {
     return std::nullopt;
 }
 
+// Up + Down gehalten (Herunterfahren): alle LEDs blinken als Rueckmeldung
+static bool herunterfahrenAnzeige = false;
+
 void ledsSetzen() {
+    if (herunterfahrenAnzeige) {
+        const bool an = std::chrono::duration_cast<std::chrono::milliseconds>(Uhr::now().time_since_epoch()).count() /
+                            250 % 2 == 0;
+        bedienung::leds(an, an, an, an);
+        return;
+    }
     const bool rot = zustand == Zustand::FEHLER || bedienung::notAus();
     const bool gelb = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
     // Blau = Kamera sieht die Probe. In KAMERA genau dann, wenn Start den Test starten wuerde (gleiche Bedingungen
@@ -205,10 +215,36 @@ void ledsSetzen() {
     bedienung::leds(!rot && !gelb && bedienung::freigabe(), gelb, rot, blau);
 }
 
-// Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
-// Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
-// die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
-// Am Endschalter haelt der Motor von selbst an (motor.cpp).
+void herunterfahrenPruefen() {
+    static bool gehalten = false, ausgeloest = false;
+    static Uhr::time_point seit;
+    // Nur vor dem Test (BEREIT) oder danach (ENDE, FEHLER). Nicht beim Einspannen, in der Kamera-Ansicht und im Test
+    const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::ENDE || zustand == Zustand::FEHLER;
+    if (ausgeloest) return;
+    if (!erlaubt || !bedienung::upUndDown()) {
+        if (gehalten) meldungen::ereignis("Herunterfahren abgebrochen (Up + Down losgelassen)");
+        gehalten = herunterfahrenAnzeige = false;
+        return;
+    }
+    if (!gehalten) {
+        gehalten = herunterfahrenAnzeige = true;
+        seit = Uhr::now();
+        char text[80];
+        std::snprintf(text, sizeof text, "Up + Down gehalten: nach %.0f s faehrt der Pi herunter",
+                      einstellung::HERUNTERFAHREN_HALTEN_MS / 1000.0);
+        meldungen::ereignis(text);
+        return;
+    }
+    if (Uhr::now() - seit < std::chrono::milliseconds(einstellung::HERUNTERFAHREN_HALTEN_MS)) return;
+    ausgeloest = true;
+    motor::stop();
+    meldungen::ereignis("Pi wird heruntergefahren. Strom erst abschalten, wenn die gruene LED am Pi aus ist");
+    if (!gpio::piHerunterfahren()) {
+        meldungen::hinweis("Herunterfahren nicht erlaubt: sudo verlangt ein Passwort (siehe README)");
+        ausgeloest = gehalten = herunterfahrenAnzeige = false;
+    }
+}
+
 void endschalterMelden() {
     // Nur beim Betaetigen melden (Flanke frei -> gedrueckt), nicht solange er gedrueckt bleibt
     static bool obenVorher = false, untenVorher = false;
@@ -226,6 +262,10 @@ void endschalterMelden() {
     untenVorher = unten;
 }
 
+// Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
+// Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
+// die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
+// Am Endschalter haelt der Motor von selbst an (motor.cpp).
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
     static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)

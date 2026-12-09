@@ -14,7 +14,6 @@
 
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
-#include "hardware/gpio/gpio.hpp"
 #include "hardware/motor/motor.hpp"
 #include "netzwerk/befehlsserver.hpp"
 
@@ -172,9 +171,7 @@ void setBefehl(std::istringstream& in) {
 // Befehl "optik <mm>": Linienabstand von der Kamera, kommt bei jedem Kamerabild
 void optikBefehl(std::istringstream& in) {
     double mm = 0;
-    const double eps = gpio::simulierteDehnung();  // nur Simulation ohne echte Probe, sonst -1
-    if ((in >> mm) && eps >= 0) mm *= 1 + eps;
-    if (in) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; werte.motorBeiOptik = werte.motorWeg; }
+    if (in >> mm) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; werte.motorBeiOptik = werte.motorWeg; }
 }
 
 }  // namespace

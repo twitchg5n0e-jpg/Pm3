@@ -9,7 +9,6 @@ endif()
 
 find_package(Threads REQUIRED)
 
-# Alles ausser den GPIO-Pins: gleich fuer beide Programme
 set(QUELLEN
   src/main.cpp
   src/daten.cpp
@@ -25,13 +24,8 @@ set(QUELLEN
   src/netzwerk/befehlsserver.cpp
 )
 
-# pruefstand:     mit der echten Hardware (GPIO des Raspberry Pi 4)
-# pruefstand_sim: dieselbe Steuerung mit simulierter Hardware, zum Testen ohne Pruefstand (SIM=1 ./start.sh)
+# pruefstand: die Steuerung mit der echten Hardware (GPIO des Raspberry Pi 4)
 add_executable(pruefstand ${QUELLEN} src/hardware/gpio/gpio.cpp)
-add_executable(pruefstand_sim ${QUELLEN} simulation/gpio_simulation.cpp)
-
-foreach(programm pruefstand pruefstand_sim)
-  target_include_directories(${programm} PRIVATE src)
-  target_link_libraries(${programm} PRIVATE Threads::Threads)
-  target_compile_options(${programm} PRIVATE -Wall -Wextra)
-endforeach()
+target_include_directories(pruefstand PRIVATE src)
+target_link_libraries(pruefstand PRIVATE Threads::Threads)
+target_compile_options(pruefstand PRIVATE -Wall -Wextra)

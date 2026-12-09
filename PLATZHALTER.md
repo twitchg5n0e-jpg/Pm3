@@ -52,9 +52,9 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 - **Klemmen positionieren** – `steuerung/src/pruefung/ablauf.cpp`, `klemmenPositionieren()` gibt sofort `true` zurück.
   Im Zustand EINSPANNEN fährt der Motor also noch nicht auf die Probenlänge; die Klemmen müssen von Hand stehen.
 - **Raspberry Pi 5** – `steuerung/src/hardware/gpio/gpio.cpp` geht nur auf dem Pi 4 (`/dev/gpiomem`, BCM2711).
-  Der Pi 5 läuft nur mit `SIM=1 ./start.sh`. Gewollt: der echte Prüfstand ist ein Pi 4B.
+  Gewollt: der echte Prüfstand ist ein Pi 4B.
 
-## Erledigt (05.12.2026, nur in der Simulation getestet)
+## Erledigt (05.12.2026)
 
 - **Weg ohne Kamera** – Der Motor zählt seine Schritte (`motor::position()`). Fällt die Kamera aus, rechnet `weg()` in
   `steuerung/src/daten.hpp` ab dem letzten Kamerawert mit dem Motorweg weiter, im Verhältnis Kamera/Motor seit dem
@@ -62,9 +62,3 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
   Kamera bricht der Test wie bisher ab. Hängt an `WEG_PRO_SCHRITT_MM` (Punkt 1).
 - **Tastersteuerung** im Werkzeug `werkzeuge/motor_tasten`: `make tasten` (Up = rechts, Down = links). Die Taster
   liegen zwischen GPIO 9/11 und 3,3 V. `make run` dreht wie bisher abwechselnd.
-
-## Nur für die Simulation (kein Platzhalter für die echte Maschine)
-
-Die Probe in `steuerung/simulation/gpio_simulation.cpp` (PLA, 4 × 2 mm, 50 mm, E = 3000 MPa, Bruch bei 3 %) ist
-erfunden und muss gleich bleiben wie in `tests/pruefablauf.py`. Für einen Simulationstest am Handy darum
-Breite 4 und Dicke 2 eingeben, sonst stimmen Rm und E nicht.

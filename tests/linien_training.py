@@ -574,7 +574,7 @@ _VORLAGE = []                                    # je Prozess: entzerrte Bilder 
 
 def _vorlage_bilder():
     """Die Testvorlage (weisse Probe, schwarze Striche 20 mm auseinander) wie vom Handy: schraeg fotografiert,
-    verrauscht, JPEG, dann wie im Webserver entzerrt (wie in tests/stresstest.py). 6 Bilder."""
+    verrauscht, JPEG, dann wie im Webserver entzerrt. 6 Bilder."""
     if not _VORLAGE:
         vorlage = cv2.imread(str(ORDNER / "tests" / "testvorlage.png"))
         hoehe, breite = vorlage.shape[:2]

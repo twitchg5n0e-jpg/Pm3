@@ -1,5 +1,7 @@
 #include "hardware/gpio/gpio.hpp"
 
+#include <cstdlib>
+
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -24,9 +26,9 @@ constexpr unsigned GPIO_PUP_PDN_CNTRL0 = 0xE4;  // Pull-up/-down: 2 Bit pro Pin,
 volatile uint32_t* reg() {
     static volatile uint32_t* r = [] {
         const int fd = ::open("/dev/gpiomem", O_RDWR | O_SYNC);
-        if (fd < 0)  // z. B. kein Raspberry Pi 4. Zum Testen ohne Hardware: SIM=1 ./start.sh
+        if (fd < 0)  // z. B. kein Raspberry Pi 4
             throw std::runtime_error(std::string("/dev/gpiomem oeffnen: ") + std::strerror(errno) +
-                                     " (geht nur auf dem Raspberry Pi 4; ohne Pruefstand: SIM=1 ./start.sh)");
+                                     " (geht nur auf dem Raspberry Pi 4)");
         void* p = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
         ::close(fd);
         if (p == MAP_FAILED)
@@ -74,6 +76,7 @@ void warteUs(double us) {
     }
 }
 
-double simulierteDehnung() { return -1; }  // echte Hardware: die Kamera misst die Dehnung
+// sudo -n: nie nach einem Passwort fragen (Raspberry Pi OS: der Benutzer darf sudo ohne Passwort)
+bool piHerunterfahren() { return std::system("sudo -n shutdown -h now") == 0; }
 
 }  // namespace gpio

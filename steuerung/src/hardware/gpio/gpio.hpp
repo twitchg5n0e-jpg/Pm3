@@ -25,8 +25,8 @@ bool lesen(unsigned pin);                 // true = HIGH
 // Aktives Warten in Mikrosekunden (sleep waere fuer kurze Pulse viel zu ungenau).
 void warteUs(double us);
 
-// Nur in der Simulation (SIM=1 ./start.sh): Dehnung der simulierten Probe (0.01 = 1 %), wenn die Kamera
-// keine echte Probe sieht und die Dehnung darum simuliert wird (SIM_DEHNUNG=1). Sonst -1.
-double simulierteDehnung();
+// Den Raspberry Pi sauber herunterfahren (sudo shutdown). false = nicht erlaubt (sudo verlangt ein Passwort).
+// Systemd beendet danach auch dieses Programm mit SIGTERM: der Motor haelt an, ein laufender Test wird gespeichert.
+bool piHerunterfahren();
 
 }  // namespace gpio

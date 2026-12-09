@@ -24,7 +24,6 @@ Danach im Projektordner:
 
 ```bash
 ./start.sh          # am Prüfstand (Raspberry Pi 4)
-SIM=1 ./start.sh    # ohne Prüfstand: Motor, Wägezelle und Endschalter simuliert, auf jedem Linux-Rechner
 ```
 
 Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung bestätigen.
@@ -43,23 +42,22 @@ Pm3/
 │
 ├── steuerung/               C++-HAUPTPROGRAMM: Motor, Kraft, Ablauf des Tests, CSV
 │   ├── CMakeLists.txt       Bauanleitung: jede neue .cpp-Datei hier unter QUELLEN eintragen
-│   ├── src/
-│   │   ├── main.cpp             nur die Zustandsmaschine: WANN der Zustand wechselt
-│   │   ├── einstellungen.hpp    Werte zum Ändern (Geschwindigkeit, Grenzen, Zeiten)
-│   │   ├── daten.hpp / .cpp     Zustand, Probe, Einstellungen des Tests, Messwerte, laufender Test
-│   │   ├── eingabe/befehle      Befehle aus Terminal und Netz holen, "set ..." speichern
-│   │   ├── ausgabe/meldungen    Meldungen ins Terminal und als JSON ans Handy
-│   │   ├── messung/auswertung   alle Rechnungen: Spannung, Dehnung, Messlänge, Höchstkraft, Bruch
-│   │   ├── messung/csv          CSV-Datei des Tests schreiben
-│   │   ├── pruefung/ablauf      was in jedem Zustand geprüft, gemessen und gefahren wird
-│   │   ├── hardware/
-│   │   │   ├── pins.hpp         alle Pins und Hardware-Werte an einem Ort
-│   │   │   ├── bedienung/       LEDs, Taster Start / Up / Down, Not-Aus, Schlüsselschalter
-│   │   │   ├── gpio/            Pins des Raspberry Pi 4 schalten und lesen
-│   │   │   ├── motor/           Schrittmotor mit Treiber DRV8434S
-│   │   │   └── sensoren/        Wägezelle (HX711) und Endschalter
-│   │   └── netzwerk/            TCP-Verbindung zum Webserver (127.0.0.1:7000)
-│   └── simulation/          simulierte Hardware, ersetzt hardware/gpio/ bei SIM=1
+│   └── src/
+│       ├── main.cpp             nur die Zustandsmaschine: WANN der Zustand wechselt
+│       ├── einstellungen.hpp    Werte zum Ändern (Geschwindigkeit, Grenzen, Zeiten)
+│       ├── daten.hpp / .cpp     Zustand, Probe, Einstellungen des Tests, Messwerte, laufender Test
+│       ├── eingabe/befehle      Befehle aus Terminal und Netz holen, "set ..." speichern
+│       ├── ausgabe/meldungen    Meldungen ins Terminal und als JSON ans Handy
+│       ├── messung/auswertung   alle Rechnungen: Spannung, Dehnung, Messlänge, Höchstkraft, Bruch
+│       ├── messung/csv          CSV-Datei des Tests schreiben
+│       ├── pruefung/ablauf      was in jedem Zustand geprüft, gemessen und gefahren wird
+│       ├── hardware/
+│       │   ├── pins.hpp         alle Pins und Hardware-Werte an einem Ort
+│       │   ├── bedienung/       LEDs, Taster Start / Up / Down, Not-Aus, Schlüsselschalter
+│       │   ├── gpio/            Pins des Raspberry Pi 4 schalten und lesen
+│       │   ├── motor/           Schrittmotor mit Treiber DRV8434S
+│       │   └── sensoren/        Wägezelle (HX711) und Endschalter
+│       └── netzwerk/            TCP-Verbindung zum Webserver (127.0.0.1:7000)
 │
 ├── webserver/               PYTHON-WEBSERVER: verbindet Handy, Kamera-Auswertung und C++
 │   ├── server.py            liefert die Handy-Seite, nimmt Kamerabilder und Knöpfe an, Downloads
@@ -97,13 +95,13 @@ und keine Zahl. Was in einem Zustand passiert, steht in der Datei dahinter.
 | einen Wert ändern (Geschwindigkeit, Grenze, Wartezeit) | `steuerung/src/einstellungen.hpp` |
 | einen Pin oder Hardware-Wert ändern (Motorstrom, Kraftfaktor) | `steuerung/src/hardware/pins.hpp` |
 | etwas ausrechnen (z. B. E-Modul, neue Kenngrösse) | `steuerung/src/messung/auswertung` |
-| etwas anderes in die CSV schreiben | `steuerung/src/messung/csv`, dazu `webserver/diagramme.py` und `tests/pruefablauf.py` anpassen |
+| etwas anderes in die CSV schreiben | `steuerung/src/messung/csv`, dazu `webserver/diagramme.py` anpassen |
 | einen neuen Befehl oder ein neues `set …` | `steuerung/src/eingabe/befehle` (Liste oben in `befehle.hpp` ergänzen) |
 | eine neue Meldung ans Handy | `steuerung/src/ausgabe/meldungen`, anzeigen in `web/index.html` |
 | etwas, das in einem Zustand passiert (prüfen, messen, Motor fahren) | `steuerung/src/pruefung/ablauf` |
 | einen neuen Zustand oder Wechsel | `steuerung/src/main.cpp`, Name des Zustands in `daten.hpp` und `daten.cpp`, Ansicht in `web/index.html` |
 | Daten, die mehrere Dateien brauchen | `steuerung/src/daten.hpp` |
-| einen neuen Sensor oder Treiber | eigener Ordner unter `steuerung/src/hardware/`, dazu in `steuerung/simulation/` nachbilden |
+| einen neuen Sensor oder Treiber | eigener Ordner unter `steuerung/src/hardware/` |
 | Marker oder Entzerrung ändern | `webserver/kamera.py` |
 | die Linienerkennung einstellen | `LineDetection/config.py` (Anbindung an den Live-Betrieb: `webserver/linienmessung.py`) |
 | Diagramme oder die E-Modul-Rechnung im PDF ändern | `webserver/diagramme.py` |
@@ -176,7 +174,7 @@ Ablauf angelehnt an ISO 527.
 - **Geschwindigkeit**: bis 0.25 % Dehnung mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
   Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp`: gemessen 0.901 mm
   pro Motorumdrehung (Riemen nominell 2.2 : 1, Spindel 2 mm), 200 Schritte × 1/16 Mikroschritt → 0.000282 mm pro Schritt,
-  höchstens 84 mm/min. Nachmessen mit `werkzeuge/weg_kalibrieren`.
+  höchstens 84 mm/min.
 - **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, max. Fahrweg, Stopp,
   oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: 440 mm − 5 mm − Probenlänge)
   zählt die Motorschritte seit dem Start und hält vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht.
@@ -233,30 +231,17 @@ Dehnung = Weg / L · 100 %.
 
 ## Ohne Prüfstand testen
 
-**Ganzer Ablauf ohne Hardware:** `SIM=1 ./start.sh`. Motor, Wägezelle und Endschalter sind dann simuliert
-(`steuerung/simulation/gpio_simulation.cpp`), alles andere ist das echte Programm.
-
-- Die simulierte Probe ist ein Zugstab Typ 5A (4 × 2 mm, 0.3 mm Spiel). Am Handy darum Breite 4 und Dicke 2 eingeben.
-  Das Material bestimmt, wie sie sich verhält:
-  - **TPU** (Material enthält «TPU»): weich, E = 40 MPa. Sie reisst nie, der Test endet an der max. Dehnung oder am
-    Fahrweg (der Endschalter liegt wie am Prüfstand nach 365 mm Weg). Auch am Prüfstand reicht der Platz nie bis zum
-    Bruch.
-  - **alles andere:** wie PLA, E = 3000 MPa, Bruch bei 3 % Dehnung und ca. 380 N.
-- Das Handy muss zwei ruhende Linien zwischen den Markern sehen (z. B. auf Papier, Vorlage: `tests/testvorlage.py`).
-  Die Simulation rechnet die Dehnung der simulierten Probe zum gemessenen Linienabstand dazu (`SIM_DEHNUNG=1`, setzt
-  `start.sh` bei `SIM=1` selbst).
-- Mit echter, gedehnter Probe oder von Hand auseinandergezogenen Linien: `SIM=1 SIM_DEHNUNG=0 ./start.sh`.
+Die Steuerung läuft nur am Prüfstand (Raspberry Pi 4 mit Motor, Wägezelle und Endschalter). Ohne Prüfstand lassen
+sich die Kamera-Auswertung und die Handy-Seite testen:
 
 **Automatische Tests** (alle ohne Pi und ohne Handy):
 
 | Aufruf | Prüft |
 | --- | --- |
-| `python3 tests/pruefablauf.py` | die Steuerung: 11 Abläufe (Eingaben, Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt, Einspannen in zwei Schritten, TPU bis zur max. Dehnung und bis zum Fahrweg, Stopp über Motorschritte wie am Handy …), CSV-Format, Fmax, Rm und Bruchdehnung gegen die simulierte Probe, dazu den E-Modul aus `datenverarbeitung.py`. Vorher bauen: `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build` |
 | `python3 tests/optik_aufloesung.py` | wie fein die Linienmessung auflöst (künstliche Bilder, Rauschen und Fehler in µm) |
 | `python3 tests/optik_genauigkeit.py` | dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG) |
 | `python3 tests/fotos_marker.py` | 16 echte Handyfotos auf dem Markerblatt 180 × 267 mm. Das grosse Blatt gehört nur zu diesen Fotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py` |
 | `cd LineDetection && python3 test_messung.py` | Linienerkennung mit den Testfotos, je als Original und als Negativ |
-| `venv/bin/python tests/stresstest.py` | das ganze System unter Last, während `SIM=1 ./start.sh` läuft. |
 
 **Linienerkennung trainieren:** `python3 tests/linien_training.py` stellt die Zahlen in `LineDetection/config.py` an
 800 künstlichen Bildern mit bekanntem Abstand ein. Dauert mit 8 Kernen 1–2 Stunden; `--bewerten` bewertet nur die

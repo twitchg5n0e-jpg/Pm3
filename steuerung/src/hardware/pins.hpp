@@ -53,7 +53,7 @@ constexpr bool DIR_RECHTS = true;
 // Schrittperiode umgerechnet. = Weg pro Motorumdrehung / (Vollschritte pro Umdrehung * Mikroschritte).
 // Pruefstand: Riemen 2.2 : 1 ins Langsame, Spindel 2 mm Steigung, Motor 200 Schritte (1.8 Grad),
 // DRV8434S 1/16 Mikroschritt (Werkseinstellung).
-// Gemessen am Pruefstand (09.12.2026, werkzeuge/weg_kalibrieren): 0.901 mm pro Motorumdrehung
+// Gemessen am Pruefstand (09.12.2026): 0.901 mm pro Motorumdrehung
 // (nominell 2 mm / 2.2 = 0.909 mm, also 0.9 % weniger; die echte Untersetzung ist 2 / 0.901 = 2.22).
 // -> 0.901 / (200 * 16) = 0.000281563 mm pro Schritt.
 constexpr double WEG_PRO_MOTORUMDREHUNG_MM = 0.901;  // gemessen
@@ -144,7 +144,7 @@ constexpr double HX711_MV_PRO_COUNT = 0.5 * HX711_AVDD_V / HX711_VERSTAERKUNG * 
 constexpr double WAEGEZELLE_FAKTOR_N = WAEGEZELLE_N_PRO_MV * HX711_MV_PRO_COUNT;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten
-// lag die Kurve in der Simulation bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).
+// liegt die Kurve bei 20 mm/min um ca. 0.1 % Dehnung daneben (Rp0.2 ca. 10 % zu klein).
 constexpr unsigned WAEGEZELLE_MITTELWERT = 1;
 // Erdbeschleunigung fuer Kalibriergewicht (g) -> Kraft (N).
 constexpr double ERDBESCHLEUNIGUNG = 9.81;

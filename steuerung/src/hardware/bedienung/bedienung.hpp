@@ -26,6 +26,9 @@ bool freigabe();
 // Die Buchstaben sind die Richtungen fuer motor::start().
 char handfahrt();
 
+// true = Up und Down sind beide gedrueckt (zum Herunterfahren des Pi)
+bool upUndDown();
+
 // Taster Start: true genau einmal pro Druck (beim Druecken, nicht solange er gehalten wird).
 // In jedem Durchlauf der Hauptschleife aufrufen.
 bool startGedrueckt();
