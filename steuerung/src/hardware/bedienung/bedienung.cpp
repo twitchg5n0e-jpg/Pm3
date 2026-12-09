@@ -84,6 +84,11 @@ char handfahrt() {
     return up ? 'r' : 'l';
 }
 
+bool upUndDown() {
+    const bool up = tasterUp.lesen(), down = tasterDown.lesen();
+    return up && down;
+}
+
 bool startGedrueckt() {
     const bool jetzt = tasterStart.lesen();
     const bool gedrueckt = jetzt && !startWar;

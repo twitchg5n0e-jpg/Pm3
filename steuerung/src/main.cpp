@@ -141,6 +141,7 @@ int main() {
             ablauf::ledsSetzen();
             ablauf::handfahrt();
             ablauf::endschalterMelden();
+            ablauf::herunterfahrenPruefen();
 
             // --- 2. Befehl holen (leer, wenn keiner da ist) ---
             Befehl befehl = befehle::holen();

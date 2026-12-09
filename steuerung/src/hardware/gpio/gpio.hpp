@@ -29,4 +29,9 @@ void warteUs(double us);
 // keine echte Probe sieht und die Dehnung darum simuliert wird (SIM_DEHNUNG=1). Sonst -1.
 double simulierteDehnung();
 
+// Den Raspberry Pi sauber herunterfahren (sudo shutdown). false = nicht erlaubt (sudo verlangt ein Passwort).
+// Systemd beendet danach auch dieses Programm mit SIGTERM: der Motor haelt an, ein laufender Test wird gespeichert.
+// In der Simulation wird nur gemeldet, der Rechner faehrt nicht herunter.
+bool piHerunterfahren();
+
 }  // namespace gpio

@@ -202,7 +202,11 @@ bool lesen(unsigned pin) {
         case pins::PIN_ENDSCHALTER_LINKS:   // gleich weit in die andere Richtung
             return schritte.load() > -ENDSCHALTER_SCHRITTE;
         case pins::PIN_TASTER_UP:
-        case pins::PIN_TASTER_DOWN:
+        case pins::PIN_TASTER_DOWN: {  // nie gedrueckt, ausser zum Testen: SIM_UP_DOWN_AB_S=2 -> beide ab 2 s gedrueckt
+            static const char* ab = std::getenv("SIM_UP_DOWN_AB_S");
+            static const auto start = Uhr::now();
+            return ab && Uhr::now() - start >= std::chrono::duration<double>(std::atof(ab));
+        }
         case pins::PIN_TASTER_START: return false;   // Taster nach 3.3 V: nie gedrueckt (Start kommt per Befehl)
         default: return true;   // FAULT ist aktiv LOW: HIGH = kein Fehler
     }
@@ -213,6 +217,11 @@ double simulierteDehnung() {
     if (!an) return -1;
     const double weg = static_cast<double>(schritte.load()) * pins::WEG_PRO_SCHRITT_MM;
     return std::min(std::max(0.0, weg - SPIEL_MM) / FREIE_LAENGE_MM, material().bruchDehnung);
+}
+
+bool piHerunterfahren() {
+    std::puts("SIMULATION: Hier wuerde der Pi jetzt herunterfahren (sudo shutdown -h now).");
+    return true;
 }
 
 void warteUs(double us) {

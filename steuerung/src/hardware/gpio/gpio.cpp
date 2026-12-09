@@ -1,5 +1,7 @@
 #include "hardware/gpio/gpio.hpp"
 
+#include <cstdlib>
+
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -75,5 +77,8 @@ void warteUs(double us) {
 }
 
 double simulierteDehnung() { return -1; }  // echte Hardware: die Kamera misst die Dehnung
+
+// sudo -n: nie nach einem Passwort fragen (Raspberry Pi OS: der Benutzer darf sudo ohne Passwort)
+bool piHerunterfahren() { return std::system("sudo -n shutdown -h now") == 0; }
 
 }  // namespace gpio
