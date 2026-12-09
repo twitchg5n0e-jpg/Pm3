@@ -13,7 +13,8 @@ namespace csv {
 // dann heisst die neue name_2.csv, name_3.csv, ...
 void anlegen();
 
-// Kopf schreiben (Zeilen 1-4). Genau einmal pro Test, sobald die Messlaenge L0 feststeht.
+// Kopf schreiben (Zeilen 1-4). Genau einmal pro Test, sobald die Messlaenge L0 feststeht. Endet der Test vorher,
+// schreiben speichern() und schliessen() ihn mit der Messlaenge vom Start.
 void kopfSchreiben();
 
 // Einen Messpunkt anhaengen

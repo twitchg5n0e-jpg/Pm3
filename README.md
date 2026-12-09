@@ -244,7 +244,7 @@ Dehnung = Weg / L · 100 %.
 | `python3 tests/optik_genauigkeit.py` | dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG) |
 | `python3 tests/fotos_marker.py` | 16 echte Handyfotos auf dem Markerblatt 180 × 267 mm. Das grosse Blatt gehört nur zu diesen Fotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py` |
 | `cd LineDetection && python3 test_messung.py` | Linienerkennung mit den Testfotos, je als Original und als Negativ |
-| `venv/bin/python tests/stresstest.py` | das ganze System unter Last, während `SIM=1 ./start.sh` läuft. **Erwartet noch das alte CSV-Format und meldet darum «CSV unvollständig».** |
+| `venv/bin/python tests/stresstest.py` | das ganze System unter Last, während `SIM=1 ./start.sh` läuft. |
 
 **Linienerkennung trainieren:** `python3 tests/linien_training.py` stellt die Zahlen in `LineDetection/config.py` an
 800 künstlichen Bildern mit bekanntem Abstand ein. Dauert mit 8 Kernen 1–2 Stunden; `--bewerten` bewertet nur die

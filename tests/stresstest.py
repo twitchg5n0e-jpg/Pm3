@@ -174,10 +174,10 @@ class Handy:
             pfad = ORDNER / "daten" / "messungen" / f"{self.csv}.csv"
             text = pfad.read_text(encoding="utf-8-sig") if pfad.exists() else ""
             # Neues Format: Kopf "L;B;T;Name", Werte, zwei Leerzeilen, dann "Nr;Zeit ms;Weg mm;Kraft N" je Punkt.
-            # Bruch und Stopp haben Messpunkte; Not-Halt und Kamera-Ausfall kommen oft schon im Vorlauf.
+            # Ein Bruch hat Messpunkte; Stopp, Not-Halt und Kamera-Ausfall kommen oft schon im Vorlauf (nur Kopf).
             zeilen = text.splitlines()
             punkte = [z for z in zeilen[4:] if z.count(";") == 3 and z.split(";")[0].isdigit()]
-            if not text.startswith("L;B;T;Name") or len(zeilen) < 4 or (art in ("bruch", "stopp") and not punkte):
+            if not text.startswith("L;B;T;Name") or len(zeilen) < 4 or (art == "bruch" and not punkte):
                 problem(f"Test {nr}: CSV unvollstaendig ({pfad.name}, {len(punkte)} Punkte)")
         return time.time() - t0
 

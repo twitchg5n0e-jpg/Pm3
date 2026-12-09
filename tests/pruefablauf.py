@@ -259,6 +259,16 @@ async def main():
         pruefe("Stopp beendet den Test als 'Abgebrochen'",
                any(t.startswith("Abgebrochen") for a, t in st.meldungen if a == "ergebnis"))
 
+        # Stopp schon im Vorlauf (Spiel 0.3 mm bei 20 mm/min = 0.9 s bis zur Vorkraft): keine Messpunkte, aber Kopf
+        await test_vorbereiten(st, kamera, "ablauf_stopp_vorlauf", v=20)
+        await test_starten(st, kamera, 20, 0)
+        await asyncio.sleep(0.2)
+        await st.senden("stopp")
+        await st.warten("ENDE", max_s=3)
+        text = (ORDNER / "daten" / "messungen" / "ablauf_stopp_vorlauf.csv").read_text(encoding="utf-8")
+        pruefe("Stopp im Vorlauf: CSV mit Kopf, ohne Messpunkte",
+               text.startswith("L;B;T;Name\n") and len(text.splitlines()) == 4, f"{len(text)} B")
+
         # ---------- 5. Kraftgrenze ----------
         print("\n5. Max. Kraft 100 N", flush=True)
         await test_vorbereiten(st, kamera, "ablauf_maxkraft", v=20, maxkraft=100)

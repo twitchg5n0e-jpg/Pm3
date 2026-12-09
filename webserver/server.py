@@ -59,13 +59,17 @@ class Kameraauswertung:
         self.aktiv = None    # WebSocket, dessen Bilder gerade ausgewertet werden
         self.zuletzt = 0.0   # time.monotonic() des letzten Bildes oder Befehls dieser Verbindung
 
+    def frei_fuer(self, ws):
+        """True, wenn ws die Kamera ist oder werden darf: keine Kamera, die bisherige ist getrennt oder hat seit
+        KAMERA_WECHSEL_S nichts mehr geschickt. Ändert nichts."""
+        return (self.aktiv is ws or self.aktiv is None or self.aktiv.closed
+                or time.monotonic() - self.zuletzt >= KAMERA_WECHSEL_S)
+
     def uebernehmen(self, ws):
-        """True, wenn ws die Kamera ist oder es jetzt wird, weil die bisherige getrennt ist oder seit
-        KAMERA_WECHSEL_S nichts mehr geschickt hat."""
+        """True, wenn ws die Kamera ist oder es jetzt wird (siehe frei_fuer)."""
+        if not self.frei_fuer(ws):
+            return False
         if self.aktiv is not ws:
-            if (self.aktiv is not None and not self.aktiv.closed
-                    and time.monotonic() - self.zuletzt < KAMERA_WECHSEL_S):
-                return False
             self.aktiv = ws
             self.entzerrung = kamera.Entzerrung()   # neue Verbindung: Glättung der Ecken neu beginnen
         self.zuletzt = time.monotonic()
@@ -187,9 +191,15 @@ async def bilder_auswerten(ws, melden):
             continue
 
         # Ein anderes Gerät ist die Kamera: dieses Bild nicht auswerten
-        if not auswertung.uebernehmen(ws):
+        if not auswertung.frei_fuer(ws):
             await ws.send_json({"andere_kamera": True})
             continue
+        # Die Kamera wechseln nur mit einem lesbaren Bild: Sonst nähme ein Gerät, das Unsinn schickt, dem
+        # richtigen Handy nach einer kurzen Pause (Bildschirm gesperrt, WLAN) die Kamera weg
+        if auswertung.aktiv is not ws and await asyncio.to_thread(kamera.bild_lesen, nachricht.data) is None:
+            print("Kamera: kaputtes Bild eines anderen Geräts übersprungen")
+            continue
+        auswertung.uebernehmen(ws)
 
         # Genau dasselbe Bild wie zuletzt? Eine laufende Kamera liefert wegen des Bildrauschens nie zweimal
         # dieselben Bytes: das Handy hat also kein neues Bild (Video angehalten oder Kamera unterbrochen).

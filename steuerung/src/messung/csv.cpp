@@ -8,7 +8,17 @@
 
 namespace csv {
 
+// true = Kopf steht schon in der Datei (genau einmal pro Test)
+static bool kopfGeschrieben = false;
+
+// Wird der Test vor der Vorkraft beendet (Stopp, Not-Halt im Vorlauf), fehlt der Kopf noch: dann jetzt
+// schreiben, sonst bliebe die Datei leer. Die Messlaenge vom Start des Tests gilt dann.
+static void kopfNachholen() {
+    if (!kopfGeschrieben) kopfSchreiben();
+}
+
 void anlegen() {
+    kopfGeschrieben = false;
     // Mit error_code: Ein Fehler (z. B. keine Schreibrechte) beendet so nicht das ganze Programm, sondern der Test
     // laeuft ohne CSV (Meldung unten).
     std::error_code fehler;
@@ -24,7 +34,8 @@ void anlegen() {
 }
 
 void kopfSchreiben() {
-    if (!test.csv.is_open()) return;
+    if (!test.csv.is_open() || kopfGeschrieben) return;
+    kopfGeschrieben = true;
     // Dateiname ohne Ordner und ohne .csv, z.B. "TPU_01"
     const std::string name = std::filesystem::path(test.csvDatei).stem().string();
     test.csv << "L;B;T;Name\n"
@@ -44,10 +55,14 @@ bool offen() { return test.csv.is_open(); }
 
 void speichern() {
     if (test.csvDatei.empty()) return;
+    kopfNachholen();
     test.csv.close();
     meldungen::ereignis("CSV gespeichert: " + test.csvDatei);
 }
 
-void schliessen() { test.csv.close(); }
+void schliessen() {
+    kopfNachholen();
+    test.csv.close();
+}
 
 }  // namespace csv
