@@ -6,7 +6,7 @@
 //
 // Alle Befehle (eine Zeile pro Befehl, erstes Wort = Befehl, der Rest = Werte):
 //   set name <n> | set probe <L> <b> <d> | set material <m> | set farbe <f>
-//   set maxdehnung <%> | set maxweg <mm> | set maxkraft <N> | set fahrweg <mm> (Motor, vor dem Endschalter) | set geschwindigkeit <mm/min> | set messfrequenz <Hz> | set vorkraft <N>
+//   set maxdehnung <%> (0 = keine) | set maxweg <mm> | set maxkraft <N> | set fahrweg <mm> (Motor, vor dem Endschalter) | set geschwindigkeit <mm/min> | set messfrequenz <Hz> | set vorkraft <N>
 //   set egeschwindigkeit <mm/min>  (Geschwindigkeit bis zum Ende des E-Modul-Bereichs, 0 = gleich wie sonst)
 //   weiter | zurueck | oben | eingespannt | bestaetigen | marker 0|1 | linien 0|1 | optik <mm> | start | stopp
 //   (oben = Probe oben eingespannt, Kraft nullen; eingespannt = auch unten eingespannt, weiter zur Kamera)

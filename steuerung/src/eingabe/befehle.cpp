@@ -124,14 +124,20 @@ void setBefehl(std::istringstream& in) {
         eingabe.materialOk = static_cast<bool>(in >> probe.material);
     } else if (was == "farbe") {
         in >> probe.farbe;
-    } else if (was == "fahrweg") {  // so weit darf der Motor im Test fahren (mm): Grenze vor dem Endschalter
-        if (!lesePositiv(in, parameter.maxFahrweg)) abgelehnt(was, "Ungueltiger Fahrweg: muss > 0 sein");
+    } else if (was == "fahrweg") {  // so weit darf der Motor im Test fahren (mm), gezaehlt in Motorschritten
+        if (lesePositiv(in, parameter.maxFahrweg)) eingabe.maxWegOk = true;  // reicht als Grenze des Tests
+        else abgelehnt(was, "Ungueltiger Fahrweg: muss > 0 sein");
     } else if (was == "maxweg") {
         eingabe.maxWegOk = lesePositiv(in, parameter.maxWeg);
         if (!eingabe.maxWegOk) meldungen::hinweis("Ungueltiger max. Weg: muss > 0 sein");
-    } else if (was == "maxdehnung") {  // Grenze in % Dehnung (bezogen auf die gemessene Messlaenge)
-        eingabe.maxWegOk = lesePositiv(in, parameter.maxDehnung);
-        if (!eingabe.maxWegOk) meldungen::hinweis("Ungueltige max. Dehnung: muss > 0 sein");
+    } else if (was == "maxdehnung") {  // Grenze in % Dehnung (Kamera, bezogen auf die Messlaenge), 0 = keine
+        double dehnung = -1;
+        if (leseZahl(in, dehnung) && dehnung >= 0) {
+            parameter.maxDehnung = dehnung;
+            if (dehnung > 0) eingabe.maxWegOk = true;
+        } else {
+            meldungen::hinweis("Ungueltige max. Dehnung (0 = keine Grenze)");
+        }
     } else if (was == "maxkraft") {  // 0 = keine Grenze
         double kraft = -1;
         if (leseZahl(in, kraft) && kraft >= 0) parameter.maxKraft = kraft;
@@ -206,7 +212,7 @@ bool eingabeVollstaendig() {
     if (!eingabe.nameOk) return meldungen::hinweis("Name des Tests fehlt"), false;
     if (!eingabe.probeOk) return meldungen::hinweis("Laenge, Breite und Dicke der Probe fehlen"), false;
     if (!eingabe.materialOk) return meldungen::hinweis("Material der Probe fehlt"), false;
-    if (!eingabe.maxWegOk) return meldungen::hinweis("Max. Dehnung (oder max. Weg) fehlt"), false;
+    if (!eingabe.maxWegOk) return meldungen::hinweis("Grenze des Tests fehlt: Fahrweg, max. Dehnung oder max. Weg"), false;
     if (!eingabe.ungueltig.empty()) return meldungen::hinweis(eingabe.ungueltigText), false;
     return true;
 }

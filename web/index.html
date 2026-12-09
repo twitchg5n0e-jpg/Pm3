@@ -174,8 +174,14 @@
   <!-- Keine Voreinstellung: Die Linienerkennung sucht nur die Striche, die zur Farbe passen
        (schwarze Probe: helle Striche). Eine falsche Voreinstellung fände gar nichts. -->
   <input type="hidden" id="farbe" value="">
-  <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung (aus der Probenlänge berechnet: so weit, wie der Prüfstand fahren kann).
-    Die Dehnung bezieht sich auf den Abstand der zwei Linien bei Vorkraft (Messlänge L0, misst die Kamera).</p>
+  <label style="margin-top:10px">Stopp bei Dehnung (%)
+    <input id="stoppDehnung" type="number" inputmode="decimal" min="0" step="1" placeholder="leer = so weit wie möglich">
+  </label>
+  <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Stopp nach <b id="stoppWeg">0</b> mm Motorweg
+    (<b id="stoppSchritte">0</b> Schritte, höchstens <b id="maxDehnungAnzeige">20</b> %).
+    Der Stopp zählt die Motorschritte; die genaue Dehnung misst die Kamera am Abstand der zwei Linien
+    (Messlänge L0 bei Vorkraft). Spiel in den Klemmen und Dehnung ausserhalb der Linien gehören zum Motorweg,
+    darum zeigt die Kamera beim Stopp etwas weniger Dehnung.</p>
   <p class="hinweis" style="margin-top:14px"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.</p>
   <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
   <p class="hinweis" style="margin-top:14px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
@@ -260,6 +266,8 @@ const PRUEFGESCHWINDIGKEIT = 50;           // mm/min, der ganze Test mit derselb
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
 const KLEMMEN_ABSTAND_MAX_MM = 440;
 const RESERVE_MM = 5;                      // so viel vor dem Endschalter aufhoeren
+// Weg pro Motorschritt, gleich wie pins::WEG_PRO_SCHRITT_MM: 2 mm Spindel / (200 Schritte * 1/16 * Riemen 2.2)
+const WEG_PRO_SCHRITT_MM = 2 / (200 * 16 * 2.2);
                                            // index.html?ansicht=alle  -> alle Ansichten untereinander
 
 // =====================================================================
@@ -277,8 +285,12 @@ function probe() {
   const L = parseFloat($('laenge').value) || 0;
   const b = parseFloat($('breite').value) || 0;
   const d = parseFloat($('dicke').value) || 0;
-  const maxProzent = maxDehnungAuto(L);   // nicht einstellbar: so weit, wie der Pruefstand fahren kann
-  return { L, b, d, A: b * d, maxProzent, maxWegMm: L * maxProzent / 100 };
+  const maxProzent = maxDehnungAuto(L);   // so weit, wie der Pruefstand fahren kann
+  const gewuenscht = parseFloat($('stoppDehnung').value);
+  // Stopp ueber den Motorweg: Dehnung bezogen auf die Probenlaenge, nie weiter als bis vor den Endschalter
+  const stoppProzent = gewuenscht > 0 ? Math.min(gewuenscht, maxProzent) : maxProzent;
+  const fahrweg = Math.min(L * stoppProzent / 100, Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
+  return { L, b, d, A: b * d, maxProzent, stoppProzent, fahrweg, maxWegMm: fahrweg };
 }
 // Max. Dehnung, bis zu der der Pruefstand fahren kann, wenn die Probe mit der Laenge L eingespannt ist (ganze %)
 function maxDehnungAuto(L) {
@@ -297,7 +309,9 @@ function zeigeFarbe() {
 function zeigeProbe() {
   const p = probe();
   $('flaeche').textContent = p.A.toFixed(2);
-  $('maxDehnungAnzeige').textContent = p.maxProzent.toFixed(1);
+  $('maxDehnungAnzeige').textContent = p.maxProzent.toFixed(0);
+  $('stoppWeg').textContent = p.fahrweg.toFixed(1);
+  $('stoppSchritte').textContent = Math.round(p.fahrweg / WEG_PRO_SCHRITT_MM).toLocaleString('de-CH');
 }
 
 // Neuer Test beginnt (C++ meldet PRUEFUNG): alte Werte, Diagramm und Hinweise löschen
@@ -788,9 +802,10 @@ function eingabeSenden() {
   befehl('set name ' + testName().replace(/\s+/g, '_'));
   befehl(`set probe ${p.L} ${p.b} ${p.d}`);
   befehl('set material ' + material().replace(/\s+/g, '_'));
-  befehl('set maxdehnung ' + p.maxProzent);
-  // Der Motor haelt vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht (der Endschalter ist nur Schutz)
-  befehl('set fahrweg ' + (KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - p.L));
+  // Stopp nur ueber die Motorschritte (Fahrweg). Die Kamera misst die Dehnung, stoppt aber nicht (maxdehnung 0).
+  // Der Fahrweg reicht hoechstens bis vor den Endschalter (der Endschalter ist nur Schutz)
+  befehl('set maxdehnung 0');
+  befehl('set fahrweg ' + p.fahrweg.toFixed(3));
   befehl('set farbe ' + farbe());
   // Fest, nicht auf dem Handy einstellbar: konstante Geschwindigkeit (egeschwindigkeit 0 = kein langsamer
   // E-Modul-Abschnitt am Anfang), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
@@ -861,7 +876,7 @@ $('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
   befehl('quittieren');
 };
 
-['laenge', 'breite', 'dicke', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
+['laenge', 'breite', 'dicke', 'stoppDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
   zeigeProbe();
 }));

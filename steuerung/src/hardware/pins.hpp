@@ -50,14 +50,21 @@ constexpr unsigned PIN_SPI_SCS  = 26;  // Chip Select, aktiv LOW
 constexpr bool DIR_RECHTS = true;
 
 // Weg der Klemme (Traverse) pro Schritt in mm. Daraus wird die Zuggeschwindigkeit (mm/min) in die
-// Schrittperiode umgerechnet. = Spindelsteigung / (Vollschritte pro Umdrehung * Mikroschritte * Getriebe).
-// Beispiel: 2 mm Steigung, 200 Schritte, 1/16 Mikroschritt -> 2 / 3200 = 0.000625 mm.
-// !!! PLATZHALTER: am Pruefstand bestimmen (z. B. 10000 Schritte fahren und den Weg messen) !!!
-constexpr double WEG_PRO_SCHRITT_MM = 0.000625;
+// Schrittperiode umgerechnet. = Spindelsteigung / (Vollschritte pro Umdrehung * Mikroschritte * Untersetzung).
+// Pruefstand: Riemen 2.2 : 1 ins Langsame, Spindel 2 mm Steigung, Motor 200 Schritte (1.8 Grad),
+// DRV8434S 1/16 Mikroschritt (Werkseinstellung) -> 2 / (200 * 16 * 2.2) = 0.000284 mm.
+// Nachpruefen: z. B. 100000 Schritte fahren (28.4 mm) und den Weg messen.
+constexpr double SPINDEL_STEIGUNG_MM = 2.0;
+constexpr double RIEMEN_UNTERSETZUNG = 2.2;   // Motor dreht 2.2-mal, bis die Spindel einmal dreht
+constexpr double VOLLSCHRITTE_PRO_UMDREHUNG = 200;
+constexpr double MIKROSCHRITTE = 16;
+constexpr double WEG_PRO_SCHRITT_MM =
+    SPINDEL_STEIGUNG_MM / (VOLLSCHRITTE_PRO_UMDREHUNG * MIKROSCHRITTE * RIEMEN_UNTERSETZUNG);
 
 // Kuerzeste erlaubte Zeit pro Schritt (us). Schneller verliert der Motor Schritte.
-// Begrenzt die hoechste Geschwindigkeit: 60e6 * WEG_PRO_SCHRITT_MM / 500 us = 75 mm/min.
-constexpr double SCHRITT_PERIODE_MIN_US = 500;
+// Begrenzt die hoechste Geschwindigkeit: 60e6 * WEG_PRO_SCHRITT_MM / 200 us = 85 mm/min
+// (Motor dann ca. 94 U/min, Spindel 43 U/min).
+constexpr double SCHRITT_PERIODE_MIN_US = 200;
 
 // Motorstrom in Prozent des Maximalstroms des Treibers (6.25 % Schritte, 6.25 … 100).
 // Wird der Motor oder der Treiber zu heiss -> kleiner; fehlt Kraft / verliert Schritte -> groesser.

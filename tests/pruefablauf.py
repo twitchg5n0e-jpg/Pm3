@@ -400,6 +400,23 @@ async def main():
         # 8 mm bei 75 mm/min = 6.4 s ab Start; der erste Punkt kommt erst bei der Vorkraft (Spiel 0.3 mm + Dehnung)
         weg_motor = (punkte[-1][1] / 1000) * 75 / 60 if punkte else 0
         pruefe("bei ~8 mm Motorweg angehalten", 7.0 <= weg_motor + 0.3 <= 8.3, f"{weg_motor + 0.3:.2f} mm")
+
+        # ---------- 11. Wie das Handy: Stopp nur ueber die Motorschritte, Kamera misst nur ----------
+        # Handy: "Stopp bei Dehnung 20 %" -> fahrweg = 75 mm * 20 % = 15 mm, maxdehnung 0 (Kamera stoppt nicht)
+        print("\n11. Wie das Handy: Stopp bei 20 % ueber die Motorschritte (fahrweg 15 mm, maxdehnung 0)", flush=True)
+        await test_vorbereiten(st, kamera, "ablauf_handy_schritte", v=50, maxdehnung=0, material="TPU", fahrweg=15)
+        pruefe("Eingabe ohne Kamera-Grenze angenommen, Test startet", await test_starten(st, kamera, 50, 0))
+        await st.warten("ENDE", "FEHLER", max_s=40)
+        await asyncio.sleep(0.2)
+        ergebnis = next((t for a, t in st.meldungen if a == "ergebnis"), "")
+        pruefe("endet mit 'Max. Fahrweg erreicht'", ergebnis.startswith("Max. Fahrweg"), ergebnis[:70])
+        punkte = messpunkte((ORDNER / "daten" / "messungen" / "ablauf_handy_schritte.csv").read_text(encoding="utf-8"))
+        # Die Kamera misst die Dehnung der Probe selbst: Motorweg ohne das Spiel in den Klemmen, auf die freie Laenge
+        # der simulierten Probe (50 mm) bezogen, abzueglich der Dehnung bis zur Vorkraft
+        dehnung_kamera = (st.kennwerte or {}).get("dehnung_fmax_prozent", 0)
+        soll = (15 - SPIEL_MM) / FREIE_LAENGE_MM * 100
+        pruefe(f"Kamera misst die Dehnung beim Stopp (soll ~{soll:.1f} %, -1 %)", soll - 1.0 <= dehnung_kamera <= soll,
+               f"{dehnung_kamera:.2f} %, {len(punkte)} Punkte")
     finally:
         prozess.terminate()
         prozess.wait(timeout=5)

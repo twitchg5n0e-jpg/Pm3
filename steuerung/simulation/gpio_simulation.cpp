@@ -54,7 +54,8 @@ constexpr double FREIE_LAENGE_MM = 50;       // Probe zwischen den Klemmen
 constexpr double QUERSCHNITT_MM2 = 8;        // 4 mm x 2 mm
 constexpr double SPIEL_MM = 0.3;             // so viel faehrt der Schlitten, bevor die Probe Kraft aufnimmt
 constexpr double RAUSCHEN_N = 0.05;          // Rauschen der Waegezelle (Standardabweichung)
-constexpr long ENDSCHALTER_SCHRITTE = 584000; // so weit kann der Schlitten fahren (365 mm), fuer jedes Material
+constexpr long ENDSCHALTER_SCHRITTE =        // so weit kann der Schlitten fahren (365 mm), fuer jedes Material
+    static_cast<long>(365.0 / pins::WEG_PRO_SCHRITT_MM);
 
 struct Material {
     double e_mpa;          // E-Modul: Steigung am Anfang

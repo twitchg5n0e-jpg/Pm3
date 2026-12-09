@@ -174,8 +174,8 @@ Ablauf angelehnt an ISO 527.
 - **Messlänge L0** = Abstand der zwei Linien bei Vorkraft, gemessen von der Kamera (wie ein Video-Extensometer).
   Die eingegebene Probenlänge wird nur ohne Kamerawert benutzt.
 - **Geschwindigkeit**: bis 0.25 % Dehnung mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
-  Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp` – **dieser Wert ist
-  noch ein Platzhalter und muss am Prüfstand gemessen werden**.
+  Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp`: Riemen 2.2 : 1,
+  Spindel 2 mm Steigung, 200 Schritte × 1/16 Mikroschritt → 0.000284 mm pro Schritt, höchstens 85 mm/min.
 - **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, max. Fahrweg, Stopp,
   oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: 440 mm − 5 mm − Probenlänge)
   zählt die Motorschritte seit dem Start und hält vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht.
@@ -250,7 +250,7 @@ Dehnung = Weg / L · 100 %.
 
 | Aufruf | Prüft |
 | --- | --- |
-| `python3 tests/pruefablauf.py` | die Steuerung: 10 Abläufe (Eingaben, Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt, Einspannen in zwei Schritten, TPU bis zur max. Dehnung und bis zum Fahrweg …), CSV-Format, Fmax, Rm und Bruchdehnung gegen die simulierte Probe, dazu den E-Modul aus `datenverarbeitung.py`. Vorher bauen: `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build` |
+| `python3 tests/pruefablauf.py` | die Steuerung: 11 Abläufe (Eingaben, Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt, Einspannen in zwei Schritten, TPU bis zur max. Dehnung und bis zum Fahrweg, Stopp über Motorschritte wie am Handy …), CSV-Format, Fmax, Rm und Bruchdehnung gegen die simulierte Probe, dazu den E-Modul aus `datenverarbeitung.py`. Vorher bauen: `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build` |
 | `python3 tests/optik_aufloesung.py` | wie fein die Linienmessung auflöst (künstliche Bilder, Rauschen und Fehler in µm) |
 | `python3 tests/optik_genauigkeit.py` | dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG) |
 | `python3 tests/fotos_marker.py` | 16 echte Handyfotos auf dem Markerblatt 180 × 267 mm. Das grosse Blatt gehört nur zu diesen Fotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py` |
