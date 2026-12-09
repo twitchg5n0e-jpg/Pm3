@@ -21,8 +21,9 @@
 namespace {
 
 // Alle Befehle (erstes Wort einer Zeile). Ein anderes Wort wird als unbekannt gemeldet.
-constexpr const char* BEFEHLE[] = {"set",   "weiter", "zurueck", "eingespannt", "bestaetigen", "marker",
-                                   "linien", "optik", "start",   "stopp",       "quittieren",  "nothalt"};
+constexpr const char* BEFEHLE[] = {"set",   "weiter", "zurueck", "oben",       "eingespannt", "bestaetigen",
+                                   "marker", "linien", "optik",  "start",      "stopp",       "quittieren",
+                                   "nothalt"};
 
 // Holt eine Zeile aus dem Terminal, sonst aus dem Netz. Ist nichts da, kommt "" zurueck (wartet nicht).
 std::string zeileHolen() {
@@ -123,6 +124,8 @@ void setBefehl(std::istringstream& in) {
         eingabe.materialOk = static_cast<bool>(in >> probe.material);
     } else if (was == "farbe") {
         in >> probe.farbe;
+    } else if (was == "fahrweg") {  // so weit darf der Motor im Test fahren (mm): Grenze vor dem Endschalter
+        if (!lesePositiv(in, parameter.maxFahrweg)) abgelehnt(was, "Ungueltiger Fahrweg: muss > 0 sein");
     } else if (was == "maxweg") {
         eingabe.maxWegOk = lesePositiv(in, parameter.maxWeg);
         if (!eingabe.maxWegOk) meldungen::hinweis("Ungueltiger max. Weg: muss > 0 sein");

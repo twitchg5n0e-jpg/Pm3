@@ -20,11 +20,20 @@ std::optional<std::string> fehlerPruefen(const Befehl& befehl);
 // Bedienelemente am Pruefstand (hardware/bedienung), in jedem Durchlauf aufrufen:
 // LEDs passend zum Zustand schalten
 void ledsSetzen();
-// Taster Up / Down: Klemme von Hand fahren, solange gedrueckt (nicht im Test, nicht im Fehler, hoechstens
-// HANDFAHRT_MAX_KRAFT_N)
+// Taster Up / Down: Klemme von Hand fahren, solange gedrueckt. Erst wenn die Probe oben eingespannt und genullt
+// ist (EINSPANNEN), und nach dem Test (ENDE, zum Entlasten). Hoechstens HANDFAHRT_MAX_KRAFT_N.
 void handfahrt();
 
 // --- EINSPANNEN ---
+// Ablauf: 1. Probe oben einspannen, Befehl "oben": Kraft nullen (zieht das Gewicht der haengenden Probe ab)
+//         2. mit Up / Down die untere Klemme an die Probe fahren, unten einspannen, ohne Kraft aufzubauen
+//         3. Befehl "eingespannt": weiter zur Kamera, wenn die Kraft noch fast 0 ist
+
+// Beim Wechsel BEREIT -> EINSPANNEN: neue Probe, noch nichts eingespannt
+void einspannenBeginnen();
+
+// Befehl "oben": Kraft nullen. Laeuft ueber TARA_WERTE Kraftwerte (werteLesen() zaehlt mit), meldet sich am Ende.
+void obenEingespannt();
 
 // Klemmen auf die Laenge der Probe fahren. true = am Ziel. In jedem Durchlauf aufrufen.
 bool klemmenPositionieren();

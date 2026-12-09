@@ -6,6 +6,7 @@
 // Ein Befehl bringt ihn in den naechsten:
 //
 //   BEREIT ─weiter─> EINSPANNEN ─eingespannt─> KAMERA ─start─> NULLEN ──> PRUEFUNG (Vorlauf bis Vorkraft, dann Messung)
+//                    (oben einspannen, "oben" = Kraft nullen, mit Up / Down unten einspannen)
 //     ^  <─zurueck──     │      <──zurueck───                                │
 //     │                                                Bruch / Grenze / stopp / Endschalter
 //     │                                                                      v
@@ -15,7 +16,8 @@
 //
 // Bedienelemente am Pruefstand (hardware/bedienung, Pins in PINMAP.md):
 //   Taster Start        startet den Test, genau wie der Knopf "Test starten" auf dem Handy (Befehl "start")
-//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt (nur wenn kein Test laeuft und kein Fehler ansteht)
+//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt: erst wenn die Probe oben eingespannt und genullt
+//                       ist (EINSPANNEN), und nach dem Test (ENDE) zum Entlasten
 //   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus,
 //                       blau = Kamera sieht die Probe (gruen + blau: Start startet den Test)
 //   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist (falls am GPIO)
@@ -162,12 +164,16 @@ int main() {
             // --- 5. Je nach Zustand das Richtige tun ---
             switch (zustand) {
                 case Zustand::BEREIT:  // warten, bis alle Daten der Probe eingegeben sind
-                    if (befehl.ist("weiter") && befehle::eingabeVollstaendig()) wechsle(Zustand::EINSPANNEN);
+                    if (befehl.ist("weiter") && befehle::eingabeVollstaendig()) {
+                        ablauf::einspannenBeginnen();
+                        wechsle(Zustand::EINSPANNEN);
+                    }
                     break;
 
                 case Zustand::EINSPANNEN: {  // Klemmen fahren, Probe einspannen
                     const bool amZiel = ablauf::klemmenPositionieren();
                     if (befehl.ist("zurueck")) wechsle(Zustand::BEREIT);
+                    else if (befehl.ist("oben")) ablauf::obenEingespannt();
                     else if (befehl.ist("eingespannt") && ablauf::einspannenFertig(amZiel)) wechsle(Zustand::KAMERA);
                     break;
                 }
@@ -178,7 +184,7 @@ int main() {
                     else ablauf::kameraBefehl(befehl);  // bestaetigen, marker, linien
                     break;
 
-                case Zustand::NULLEN:  // nur einmal: Kraft auf 0 setzen, Test starten, Motor an
+                case Zustand::NULLEN:  // nur einmal: Weg auf 0 setzen, Test starten, Motor an (Kraft: beim Einspannen)
                     if (befehl.ist("stopp")) {  // kam gleich nach "start": den Test gar nicht erst beginnen
                         meldungen::ereignis("Start abgebrochen");
                         wechsle(Zustand::KAMERA);

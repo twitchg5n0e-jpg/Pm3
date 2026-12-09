@@ -8,14 +8,20 @@
 //
 //   Motor (DRV8434S)    Jeder Puls an STEP ist ein Schritt. Der Treiber meldet nie FAULT, seine
 //                       Register lassen sich ueber SPI schreiben und wieder lesen.
-//   Probe               Eine Kunststoff-Probe (wie PLA, Zugstab Typ 5A: 4 mm x 2 mm, 50 mm frei zwischen
-//                       den Klemmen). Zuerst SPIEL_MM Weg ohne Kraft (Klemmen setzen sich), dann
-//                       sigma = SIGMA_MAX * tanh(E * eps / SIGMA_MAX): fast gerade (E-Modul), dann flacher.
+//   Probe               Zugstab Typ 5A (4 mm x 2 mm, 50 mm frei zwischen den Klemmen). Zuerst SPIEL_MM Weg ohne
+//                       Kraft (Klemmen setzen sich), dann
+//                       sigma = KNIE * tanh((E - H) * eps / KNIE) + H * eps:
+//                       am Anfang gerade mit Steigung E (E-Modul), dann flacher, mit H > 0 wieder steigend.
 //                       Bei BRUCH_DEHNUNG reisst sie, die Kraft faellt auf 0. Die Waegezelle rauscht.
+//                       Das Material kommt aus der Eingabe am Handy ("set material ..."):
+//                         enthaelt es "TPU": weicher Kunststoff (E 40 MPa, wuerde erst bei 800 % reissen: so weit
+//                                            kommt der Schlitten nie, der Test endet an der max. Dehnung oder am Fahrweg)
+//                         sonst:             PLA (E 3000 MPa, reisst bei 3 % und ca. 380 N)
 //                       Steht der Motor laenger als 1 s, gilt sie als ausgespannt: Kraft 0, Schlitten
 //                       zurueck am Anfang. Der naechste Test beginnt mit einer neuen Probe.
 //   Waegezelle (HX711)  Liefert 10 Werte pro Sekunde mit der Kraft der Probe.
-//   Endschalter         Nach ENDSCHALTER_SCHRITTE Schritten ist der Endschalter erreicht.
+//   Endschalter         Nach ENDSCHALTER_SCHRITTE Schritten ist der Endschalter erreicht (wie am Pruefstand: Klemmen
+//                       hoechstens 440 mm auseinander, mit einer 75-mm-Probe also 365 mm Weg).
 //   Dehnung (Kamera)    Mit SIM_DEHNUNG=1 (start.sh setzt das bei SIM=1) wird der Linienabstand der Kamera
 //                       um die Dehnung der simulierten Probe verlaengert. So kommt der Test auch ohne echte
 //                       Probe zum Bruch: die Kamera muss nur zwei ruhende Linien sehen.
@@ -27,6 +33,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -34,21 +41,40 @@
 #include <cstdlib>
 #include <cstring>
 #include <random>
+#include <string>
 
+#include "daten.hpp"
 #include "hardware/pins.hpp"
 
 namespace {
 
 // ===================== Einstellungen der Simulation =====================
-// Die gleichen Werte stehen in tests/simulation_probe.py (automatische Pruefung), bitte gleich halten.
+// Die gleichen Werte stehen in tests/pruefablauf.py (automatische Pruefung), bitte gleich halten.
 constexpr double FREIE_LAENGE_MM = 50;       // Probe zwischen den Klemmen
 constexpr double QUERSCHNITT_MM2 = 8;        // 4 mm x 2 mm
 constexpr double SPIEL_MM = 0.3;             // so viel faehrt der Schlitten, bevor die Probe Kraft aufnimmt
-constexpr double E_MPA = 3000;               // E-Modul (PLA ca. 2500 ... 3500 MPa)
-constexpr double SIGMA_MAX_MPA = 50;         // Spannung, der sich die Kurve naehert
-constexpr double BRUCH_DEHNUNG = 0.03;       // bei 3 % Dehnung reisst die Probe
 constexpr double RAUSCHEN_N = 0.05;          // Rauschen der Waegezelle (Standardabweichung)
-constexpr long ENDSCHALTER_SCHRITTE = 16000; // so weit kann der Schlitten fahren (10 mm)
+constexpr long ENDSCHALTER_SCHRITTE = 584000; // so weit kann der Schlitten fahren (365 mm), fuer jedes Material
+
+struct Material {
+    double e_mpa;          // E-Modul: Steigung am Anfang
+    double knie_mpa;       // Spannung, bei der die Kurve flacher wird
+    double h_mpa;          // Steigung nach dem Knie (0 = waagrecht, TPU wird wieder steifer)
+    double bruchDehnung;   // bei dieser Dehnung reisst die Probe (0.03 = 3 %)
+};
+constexpr Material PLA{3000, 50, 0, 0.03};   // hart und sproede
+constexpr Material TPU{40, 8, 5, 8.0};       // etwa Shore 95A: weich, sehr dehnbar
+
+// Material der Probe, wie es am Handy eingegeben wurde (nur aus der Hauptschleife aufrufen)
+const Material& material() {
+    std::string name = probe.material;
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::toupper(c); });
+    return name.find("TPU") != std::string::npos ? TPU : PLA;
+}
+
+double spannung(const Material& m, double eps) {
+    return m.knie_mpa * std::tanh((m.e_mpa - m.h_mpa) * eps / m.knie_mpa) + m.h_mpa * eps;
+}
 constexpr int32_t ROHWERT_OHNE_LAST = 84000; // wie bei einer echten Waegezelle nicht 0: darum wird tariert
 constexpr int HX711_ABSTAND_MS = 100;        // neuer Messwert alle 100 ms (10 Werte pro Sekunde, RATE auf GND)
 
@@ -71,8 +97,9 @@ double kraftDerProbe() {
     }
     const double weg = static_cast<double>(schritte.load()) * pins::WEG_PRO_SCHRITT_MM;
     const double eps = std::max(0.0, weg - SPIEL_MM) / FREIE_LAENGE_MM;
-    if (eps >= BRUCH_DEHNUNG) gerissen = true;
-    const double kraft = gerissen ? 0 : QUERSCHNITT_MM2 * SIGMA_MAX_MPA * std::tanh(E_MPA * eps / SIGMA_MAX_MPA);
+    const Material& m = material();
+    if (eps >= m.bruchDehnung) gerissen = true;
+    const double kraft = gerissen ? 0 : QUERSCHNITT_MM2 * spannung(m, eps);
     return kraft + rauschen(zufall);
 }
 
@@ -183,7 +210,7 @@ double simulierteDehnung() {
     static const bool an = std::getenv("SIM_DEHNUNG") && std::strcmp(std::getenv("SIM_DEHNUNG"), "1") == 0;
     if (!an) return -1;
     const double weg = static_cast<double>(schritte.load()) * pins::WEG_PRO_SCHRITT_MM;
-    return std::min(std::max(0.0, weg - SPIEL_MM) / FREIE_LAENGE_MM, BRUCH_DEHNUNG);
+    return std::min(std::max(0.0, weg - SPIEL_MM) / FREIE_LAENGE_MM, material().bruchDehnung);
 }
 
 void warteUs(double us) {

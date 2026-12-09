@@ -14,8 +14,10 @@ Aufruf:        python3 tests/pruefablauf.py              (Kamera-Rauschen 5 um)
 import asyncio
 import json
 import math
+import os
 import pathlib
 import random
+import re
 import subprocess
 import sys
 import time
@@ -27,9 +29,10 @@ PROGRAMM = ORDNER / "steuerung" / "build" / "pruefstand_sim"
 FREIE_LAENGE_MM = 50
 QUERSCHNITT_MM2 = 8
 SPIEL_MM = 0.3
-E_MPA = 3000
-SIGMA_MAX_MPA = 50
-BRUCH_DEHNUNG = 0.03
+# Material: E-Modul, Knie, Steigung nach dem Knie (MPa), Bruchdehnung. Welches gilt, waehlt "set material".
+PLA = {"e": 3000, "knie": 50, "h": 0, "bruch": 0.03}
+TPU = {"e": 40, "knie": 8, "h": 5, "bruch": 8.0}
+BRUCH_DEHNUNG = PLA["bruch"]
 
 # ---- Kamera ----
 L0_MM = 20.0          # Abstand der zwei Linien auf der Probe
@@ -39,15 +42,15 @@ OPTIK_RAUSCHEN_MM = (float(sys.argv[1]) if len(sys.argv) > 1 else 5) / 1000
 BILDER_PRO_S = 15
 
 
-def spannung(eps):
-    return SIGMA_MAX_MPA * math.tanh(E_MPA * eps / SIGMA_MAX_MPA)
+def spannung(eps, m=PLA):
+    return m["knie"] * math.tanh((m["e"] - m["h"]) * eps / m["knie"]) + m["h"] * eps
 
 
-def erwartete_kennwerte():
+def erwartete_kennwerte(m=PLA):
     """Exakte Kennwerte der simulierten Probe (so wie C++ sie aus perfekten Daten rechnen muesste).
-    Den E-Modul rechnet nicht mehr C++, sondern Python aus der CSV (webserver/diagramme.py)."""
-    return {"rm_mpa": spannung(BRUCH_DEHNUNG), "bruchdehnung_prozent": BRUCH_DEHNUNG * 100,
-            "fmax_n": spannung(BRUCH_DEHNUNG) * QUERSCHNITT_MM2}
+    Den E-Modul rechnet nicht mehr C++, sondern Python aus der CSV (datenverarbeitung/datenverarbeitung.py)."""
+    return {"rm_mpa": spannung(m["bruch"], m), "bruchdehnung_prozent": m["bruch"] * 100,
+            "fmax_n": spannung(m["bruch"], m) * QUERSCHNITT_MM2}
 
 
 def messpunkte(text):
@@ -108,6 +111,7 @@ class Kamera:
     def __init__(self, steuerung):
         self.st = steuerung
         self.an = True
+        self.material = PLA            # wie "set material" (gpio_simulation.cpp waehlt danach)
         self.start = None              # Zeitpunkt, ab dem der Motor zieht
         self.geschwindigkeiten = []    # [(ab Zeit, mm/min)]
 
@@ -123,7 +127,7 @@ class Kamera:
     async def laufen(self):
         while True:
             if self.an:
-                eps = min(max(0.0, self.weg_schlitten() - SPIEL_MM) / FREIE_LAENGE_MM, BRUCH_DEHNUNG)
+                eps = min(max(0.0, self.weg_schlitten() - SPIEL_MM) / FREIE_LAENGE_MM, self.material["bruch"])
                 abstand = L0_MM * (1 + eps) + random.gauss(0, OPTIK_RAUSCHEN_MM)
                 await self.st.senden("marker 1", "linien 1", f"optik {abstand:.4f}")
             await asyncio.sleep(1 / BILDER_PRO_S)
@@ -137,12 +141,16 @@ def pruefe(name, ok, info=""):
     print(f"  [{'OK ' if ok else 'FEHLER'}] {name}" + (f"  ({info})" if info else ""), flush=True)
 
 
-async def test_vorbereiten(st, kamera, name, v=20, v_e=0, vorkraft=1, maxdehnung=10, maxkraft=0):
+async def test_vorbereiten(st, kamera, name, v=20, v_e=0, vorkraft=1, maxdehnung=10, maxkraft=0, material="PLA",
+                          fahrweg=0):
     await st.senden("quittieren")
     await asyncio.sleep(1.3)                       # Simulation: Probe ausspannen (Motor > 1 s still)
-    await st.senden(f"set name {name}", "set probe 75 4 2", "set material PLA", f"set maxdehnung {maxdehnung}",
+    kamera.material = TPU if material == "TPU" else PLA
+    await st.senden(f"set name {name}", "set probe 75 4 2", f"set material {material}", f"set maxdehnung {maxdehnung}",
                     f"set maxkraft {maxkraft}", f"set geschwindigkeit {v}", f"set egeschwindigkeit {v_e}",
-                    f"set vorkraft {vorkraft}", "weiter", "eingespannt", "bestaetigen")
+                    f"set vorkraft {vorkraft}", *([f"set fahrweg {fahrweg}"] if fahrweg else []), "weiter", "oben")
+    await asyncio.sleep(1.3)                       # Kraft nullen: Mittel aus 10 Kraftwerten (1 s)
+    await st.senden("eingespannt", "bestaetigen")
     kamera.start, kamera.an = None, True
     await asyncio.sleep(0.5)
     st.meldungen.clear()
@@ -180,6 +188,17 @@ async def main():
         pruefe("zu hohe Geschwindigkeit abgelehnt", any("Geschwindigkeit" in t for a, t in st.meldungen if a == "hinweis"))
         await st.senden("set name x", "weiter")
         pruefe("weiter ohne vollstaendige Eingabe abgelehnt", st.zustand == "BEREIT")
+        await st.senden("set name ablauf_einspannen", "set probe 75 4 2", "set material PLA", "set maxdehnung 10",
+                        "set geschwindigkeit 20",
+                        "weiter", "eingespannt")
+        pruefe("eingespannt ohne Nullen oben abgelehnt", st.zustand == "EINSPANNEN",
+               next((t for a, t in reversed(st.meldungen) if a == "hinweis"), ""))
+        await st.senden("oben")
+        await asyncio.sleep(1.3)
+        pruefe("oben: Kraft genullt", any("Kraft genullt" in t for a, t in st.meldungen if a == "ereignis"))
+        await st.senden("eingespannt")
+        pruefe("danach eingespannt -> KAMERA", st.zustand == "KAMERA")
+        await st.senden("zurueck", "zurueck")
 
         # ---------- 2. Start ohne Linienpaar ----------
         print("\n2. Start ohne bestaetigtes Linienpaar", flush=True)
@@ -334,6 +353,53 @@ async def main():
         await st.senden("quittieren")
         await st.warten("BEREIT", max_s=2)
         pruefe("quittieren -> BEREIT", st.zustand == "BEREIT")
+
+        # ---------- 9. Weicher Kunststoff (TPU): reisst nie, der Test endet an der Grenze oder am Endschalter ----------
+        print("\n9. TPU bis max. Dehnung 15 %", flush=True)
+        await test_vorbereiten(st, kamera, "ablauf_tpu", v=20, maxdehnung=15, material="TPU")
+        pruefe("Test startet", await test_starten(st, kamera, 20, 0))
+        await st.warten("ENDE", "FEHLER", max_s=60)
+        await asyncio.sleep(0.2)
+        k = st.kennwerte or {}
+        ergebnis = next((t for a, t in st.meldungen if a == "ergebnis"), "")
+        pruefe("endet mit 'Max. Dehnung erreicht', kein Bruch", ergebnis.startswith("Max. Dehnung") and not k.get("bruch"),
+               ergebnis[:70])
+        # Die Dehnung zaehlt ab der Vorkraft (L0 = Linienabstand bei 1 N, wie in ISO 527). TPU ist dann schon
+        # gedehnt: eps_v. Kraft und Dehnung bei Fmax muessen zur Kurve der Probe passen.
+        unten, oben = 0.0, 1.0
+        for _ in range(60):
+            mitte = (unten + oben) / 2
+            unten, oben = (mitte, oben) if spannung(mitte, TPU) * QUERSCHNITT_MM2 < 1 else (unten, mitte)
+        eps_v = unten
+        d = k.get("dehnung_fmax_prozent", 0) / 100
+        f_soll = spannung((1 + eps_v) * (1 + d) - 1, TPU) * QUERSCHNITT_MM2
+        pruefe(f"Fmax {k.get('fmax_n', 0):.2f} N passt zur Dehnung {d * 100:.2f} % (soll {f_soll:.2f} N +-3 %)",
+               abs(k.get("fmax_n", 0) - f_soll) <= 0.03 * f_soll, f"Probe bei 1 N schon {eps_v * 100:.2f} % gedehnt")
+        # E-Modul rechnet Python aus der CSV: datenverarbeitung.py (Ausgleichsgerade von 0.5 bis 5 % Dehnung)
+        eps = [i / 10000 for i in range(50, 501)]
+        sig = [spannung(e, TPU) for e in eps]
+        me, ms = sum(eps) / len(eps), sum(sig) / len(sig)
+        e_soll = sum((a - me) * (b - ms) for a, b in zip(eps, sig)) / sum((a - me) ** 2 for a in eps)
+        aufruf = subprocess.run([sys.executable, str(ORDNER / "datenverarbeitung" / "datenverarbeitung.py"),
+                                 str(ORDNER / "daten" / "messungen" / "ablauf_tpu.csv")],
+                                capture_output=True, text=True, timeout=60, env={**os.environ, "MPLBACKEND": "Agg"})
+        treffer = re.search(r"E = ([\d.]+) MPa", aufruf.stdout)
+        e_ist = float(treffer.group(1)) if treffer else 0
+        pruefe(f"datenverarbeitung.py: E {e_ist:.1f} MPa (soll {e_soll:.1f}, +-5 %)", abs(e_ist - e_soll) <= 0.05 * e_soll,
+               "" if treffer else (aufruf.stderr.strip().splitlines() or ["keine Ausgabe"])[-1])
+
+        print("\n10. TPU mit Fahrweg 8 mm: endet am Fahrweg, vor dem Endschalter", flush=True)
+        await test_vorbereiten(st, kamera, "ablauf_tpu_fahrweg", v=75, maxdehnung=1000, material="TPU", fahrweg=8)
+        pruefe("Test startet", await test_starten(st, kamera, 75, 0))
+        await st.warten("ENDE", "FEHLER", max_s=30)
+        await asyncio.sleep(0.2)
+        ergebnis = next((t for a, t in st.meldungen if a == "ergebnis"), "")
+        pruefe("endet mit 'Max. Fahrweg erreicht', kein Bruch",
+               ergebnis.startswith("Max. Fahrweg") and not (st.kennwerte or {}).get("bruch"), ergebnis[:70])
+        punkte = messpunkte((ORDNER / "daten" / "messungen" / "ablauf_tpu_fahrweg.csv").read_text(encoding="utf-8"))
+        # 8 mm bei 75 mm/min = 6.4 s ab Start; der erste Punkt kommt erst bei der Vorkraft (Spiel 0.3 mm + Dehnung)
+        weg_motor = (punkte[-1][1] / 1000) * 75 / 60 if punkte else 0
+        pruefe("bei ~8 mm Motorweg angehalten", 7.0 <= weg_motor + 0.3 <= 8.3, f"{weg_motor + 0.3:.2f} mm")
     finally:
         prozess.terminate()
         prozess.wait(timeout=5)

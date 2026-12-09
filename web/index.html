@@ -176,8 +176,12 @@
   <input type="hidden" id="farbe" value="">
   <p class="hinweis">Querschnitt A = <b id="flaeche">20.00</b> mm² · Abbruch bei <b id="maxDehnungAnzeige">20.0</b> % Dehnung (aus der Probenlänge berechnet: so weit, wie der Prüfstand fahren kann).
     Die Dehnung bezieht sich auf den Abstand der zwei Linien bei Vorkraft (Messlänge L0, misst die Kamera).</p>
-  <p class="hinweis" style="margin-top:14px">Ist die Probe fest eingespannt?</p>
-  <button id="kameraAnsicht" style="width:100%; margin-top:8px">Kamera-Ansicht</button>
+  <p class="hinweis" style="margin-top:14px"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.</p>
+  <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
+  <p class="hinweis" style="margin-top:14px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
+    einspannen, ohne zu ziehen. Kraft jetzt: <b id="einspannKraft">–</b> N</p>
+  <p class="hinweis" id="einspannInfo"></p>
+  <button id="kameraAnsicht" style="width:100%; margin-top:8px">Unten eingespannt – Kamera-Ansicht</button>
   <p class="hinweis" id="meldung" style="color:var(--rot)"></p>
 </section>
 
@@ -483,7 +487,10 @@ function zeigeStatus(s) {
   zeigeAnsicht();
   // Knöpfe nur freigeben, wenn C++ den Befehl im aktuellen Zustand auch annimmt
   $('getrennt').hidden = zustand !== 'getrennt' || DEMO || !!NUR_ANSICHT;
-  $('kameraAnsicht').disabled = zustand !== 'BEREIT' && zustand !== 'EINSPANNEN';
+  $('obenEingespannt').disabled = zustand !== 'BEREIT' && zustand !== 'EINSPANNEN';
+  $('kameraAnsicht').disabled = zustand !== 'EINSPANNEN';   // erst nach "Oben eingespannt"
+  // Beim Einspannen unten die Kraft zeigen: sie soll nahe 0 bleiben
+  if (zustand === 'EINSPANNEN' && typeof s.kraft === 'number') $('einspannKraft').textContent = s.kraft.toFixed(2);
   $('pruefStart').disabled = zustand !== 'KAMERA';
   $('pruefStopp').disabled = zustand === 'getrennt';
   $('quittieren').disabled = zustand !== 'ENDE' && zustand !== 'FEHLER';
@@ -504,6 +511,7 @@ function verbindeSteuerung() {
   ws.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { log(e.data); return; }
     if (d.ereignis) log(d.ereignis);
+    if (d.ereignis && d.ereignis.startsWith('Kraft genullt')) $('einspannInfo').textContent = d.ereignis;
     if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
     if (d.csv) csvName = d.csv;
     if (d.kennwerte) { kennwerte = d.kennwerte; if (ansicht === 'ende') zeigeKennwerte(); }
@@ -755,7 +763,8 @@ let bildOk = false;   // bestaetigt, dass die Probe gut zu sehen ist
 // =====================================================================
 // Knöpfe
 // =====================================================================
-$('kameraAnsicht').onclick = () => {
+// Eingaben pruefen und an C++ schicken. false = etwas fehlt (dann ist es markiert und gemeldet).
+function eingabeSenden() {
   const p = probe();
   // Alle Felder muessen ausgefuellt sein (Zahlen > 0), sonst nicht in die Kamera-Ansicht
   const felder = { testname: 'Name des Tests', material: 'Material', laenge: 'Länge L', breite: 'Breite b',
@@ -768,26 +777,41 @@ $('kameraAnsicht').onclick = () => {
   if (!leer.length && !(p.maxProzent > 0)) {
     $('laenge').classList.add('fehlt'); $('laenge').focus();
     $('meldung').textContent = `Probe zu lang: höchstens ${KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM} mm passen in den Prüfstand`;
-    return;
+    return false;
   }
   if (leer.length) {
     $(leer[0]).focus();
     $('meldung').textContent = 'Bitte ausfüllen: ' + leer.map(id => felder[id]).join(', ');
-    return;
+    return false;
   }
   $('meldung').textContent = '';
   befehl('set name ' + testName().replace(/\s+/g, '_'));
   befehl(`set probe ${p.L} ${p.b} ${p.d}`);
   befehl('set material ' + material().replace(/\s+/g, '_'));
   befehl('set maxdehnung ' + p.maxProzent);
+  // Der Motor haelt vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht (der Endschalter ist nur Schutz)
+  befehl('set fahrweg ' + (KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - p.L));
   befehl('set farbe ' + farbe());
   // Fest, nicht auf dem Handy einstellbar: konstante Geschwindigkeit (egeschwindigkeit 0 = kein langsamer
   // E-Modul-Abschnitt am Anfang), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
   befehl('set geschwindigkeit ' + PRUEFGESCHWINDIGKEIT);
   befehl('set egeschwindigkeit 0');
   befehl('set vorkraft ' + VORKRAFT_N);
-  if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
+  return true;
+}
+
+// 1. Probe oben eingespannt: C++ nullt die Kraft (das Gewicht der haengenden Probe wird abgezogen)
+$('obenEingespannt').onclick = () => {
+  if (!eingabeSenden()) return;
   if (zustand === 'BEREIT') befehl('weiter');   // C++: BEREIT -> EINSPANNEN
+  $('einspannInfo').textContent = 'Kraft wird genullt, Probe nicht berühren ...';
+  befehl('oben');
+};
+
+// 2. Probe auch unten eingespannt: C++ prueft, dass dabei keine Kraft entstanden ist, dann Kamera-Ansicht
+$('kameraAnsicht').onclick = () => {
+  if (!eingabeSenden()) return;                 // falls seither etwas geaendert wurde
+  if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
   befehl('eingespannt');     // C++: EINSPANNEN -> KAMERA, dann wechselt die Ansicht
 };
 $('zurueckEingabe').onclick = () => befehl('zurueck');   // C++: KAMERA -> EINSPANNEN (Eingabe-Ansicht)

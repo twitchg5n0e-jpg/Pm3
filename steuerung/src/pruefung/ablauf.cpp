@@ -148,6 +148,21 @@ std::optional<ablauf::Ende> fehler(const std::string& grund) { return ablauf::En
 
 namespace ablauf {
 
+// Nullen nach "oben": jeden neuen Kraftwert zaehlen, nach TARA_WERTE Werten den Mittelwert als Null nehmen
+static void taraWert() {
+    if (eingabe.taraRest <= 0) return;
+    eingabe.taraSumme += werte.kraftRoh;
+    if (--eingabe.taraRest > 0) return;
+    const double gewicht = eingabe.taraSumme / einstellung::TARA_WERTE;
+    werte.kraftNull = gewicht;
+    eingabe.obenGenullt = true;
+    char text[140];
+    std::snprintf(text, sizeof text, "Kraft genullt (Gewicht der Probe %.2f N abgezogen). Jetzt mit Up / Down "
+                  "an die Probe fahren und unten einspannen", gewicht);
+    meldungen::ereignis(text);
+    meldungen::hinweis("");
+}
+
 void werteLesen(Waegezelle& waage) {
     // Weg der Traverse aus den Motorschritten, in Zugrichtung positiv
     const double richtung = einstellung::ZUG_RICHTUNG == 'r' ? 1 : -1;
@@ -159,6 +174,7 @@ void werteLesen(Waegezelle& waage) {
         werte.kraftRoh = *kraft;
         werte.uebersteuert = waage.uebersteuert();
         werte.kraftZeit = Uhr::now();
+        taraWert();
     }
 }
 
@@ -194,14 +210,15 @@ void ledsSetzen() {
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
     static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
-    const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::EINSPANNEN || zustand == Zustand::KAMERA ||
-                         zustand == Zustand::ENDE;
+    // Erst wenn die Probe oben eingespannt und genullt ist (vorher haengt nichts, was man fahren muesste), und nach
+    // dem Test zum Entlasten. Nicht in KAMERA: dort ist alles eingespannt und ausgerichtet.
+    const bool erlaubt = (zustand == Zustand::EINSPANNEN && eingabe.obenGenullt) || zustand == Zustand::ENDE;
     char wunsch = erlaubt ? bedienung::handfahrt() : 0;
-    const bool zuVielKraft = (wunsch == 'r' && werte.kraftRoh >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
-                             (wunsch == 'l' && werte.kraftRoh <= -einstellung::HANDFAHRT_MAX_KRAFT_N);
+    const bool zuVielKraft = (wunsch == 'r' && werte.kraft() >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
+                             (wunsch == 'l' && werte.kraft() <= -einstellung::HANDFAHRT_MAX_KRAFT_N);
     if (zuVielKraft && !gesperrt) {
         char text[100];
-        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraftRoh,
+        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraft(),
                       einstellung::HANDFAHRT_MAX_KRAFT_N);
         meldungen::hinweis(text);
     }
@@ -221,8 +238,30 @@ bool klemmenPositionieren() {
     return true;
 }
 
+void einspannenBeginnen() {
+    eingabe.obenGenullt = false;
+    eingabe.taraRest = 0;
+}
+
+void obenEingespannt() {
+    eingabe.obenGenullt = false;
+    eingabe.taraSumme = 0;
+    eingabe.taraRest = einstellung::TARA_WERTE;
+    meldungen::ereignis("Kraft wird genullt, Probe nicht beruehren ...");
+}
+
 bool einspannenFertig(bool klemmenAmZiel) {
     if (!klemmenAmZiel) return meldungen::hinweis("Klemmen fahren noch"), false;
+    if (eingabe.taraRest > 0) return meldungen::hinweis("Kraft wird noch genullt"), false;
+    if (!eingabe.obenGenullt) return meldungen::hinweis("Zuerst oben einspannen und Kraft nullen"), false;
+    // Das Einspannen unten darf keine Kraft aufbauen: sonst fehlt sie in jedem Messwert bzw. der Vorlauf faengt
+    // schon mit Zug an
+    if (std::fabs(werte.kraft()) > einstellung::EINSPANNEN_MAX_KRAFT_N) {
+        char text[140];
+        std::snprintf(text, sizeof text, "Probe hat nach dem Einspannen %.2f N (hoechstens %.1f N): mit %s entlasten",
+                      werte.kraft(), einstellung::EINSPANNEN_MAX_KRAFT_N, werte.kraft() > 0 ? "Down" : "Up");
+        return meldungen::hinweis(text), false;
+    }
     if (!eingabe.ungueltig.empty()) return meldungen::hinweis(eingabe.ungueltigText), false;
     eingabe.bestaetigt = eingabe.marker = eingabe.linien = false;  // in KAMERA neu bestaetigen
     return true;
@@ -240,6 +279,12 @@ bool startErlaubt() {
     // Auch in KAMERA kann noch "set" kommen (z. B. eine zu hohe Geschwindigkeit): sonst liefe der Test mit dem alten Wert
     if (!befehle::eingabeVollstaendig()) return false;
     if (!bedienung::freigabe()) return meldungen::hinweis("Schluesselschalter ist aus"), false;
+    if (parameter.vorkraft > 0 && werte.kraft() >= parameter.vorkraft) {   // sonst finge die Messung ohne Vorlauf an
+        char text[120];
+        std::snprintf(text, sizeof text, "Probe hat schon %.2f N, mehr als die Vorkraft: zurueck und entlasten",
+                      werte.kraft());
+        return meldungen::hinweis(text), false;
+    }
     if (!eingabe.bestaetigt) return meldungen::hinweis("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
     if (einstellung::MARKER_NOETIG && !eingabe.marker)
         return meldungen::hinweis("Die 4 Marker sind nicht im Bild"), false;
@@ -251,8 +296,8 @@ bool startErlaubt() {
 }
 
 void testStarten() {
-    // Aktuelle Kraft und aktueller Linienabstand gelten ab jetzt als 0
-    werte.kraftNull = werte.kraftRoh;
+    // Aktueller Linienabstand gilt ab jetzt als 0. Die Kraft nicht: Sie wurde beim Einspannen oben genullt, bevor
+    // die Probe unten fest war (eine Kraft aus dem Einspannen unten bliebe sonst unsichtbar).
     werte.optikNull = werte.optik;
     werte.motorNull = werte.motorBeiOptik;
 
@@ -260,6 +305,7 @@ void testStarten() {
     test = Test{};
     test.vorkraftErreicht = parameter.vorkraft <= 0;
     test.messlaenge = auswertung::messlaengeJetzt();  // ohne Vorkraft gilt der Abstand beim Start
+    test.motorStart = werte.motorWeg;
     csv::anlegen();
     // Ohne Vorkraft gibt es keinen Vorlauf, der den Kopf schreibt: die Messlaenge steht schon fest, Kopf jetzt
     if (test.vorkraftErreicht) csv::kopfSchreiben();
@@ -283,6 +329,10 @@ std::optional<Ende> pruefschritt(const Befehl& befehl) {
         return stopp("Endschalter erreicht");
     }
     if (kameraZuLangeWeg()) return stopp("Abgebrochen: Kamera liefert keinen Linienabstand");
+    // Der Endschalter ist nur der mechanische Schutz: Der Test soll vorher aufhoeren. Die Grenze kommt vom Motor, nicht
+    // von der Kamera (dehnt sich die Probe ausserhalb der Linien mehr, faehrt der Schlitten weiter als die Kamera sieht)
+    if (parameter.maxFahrweg > 0 && std::fabs(werte.motorWeg - test.motorStart) >= parameter.maxFahrweg)
+        return stopp("Max. Fahrweg erreicht");
 
     if (!test.vorkraftErreicht) {  // Vorlauf: noch keine Messpunkte
         const std::string grund = vorlaufGrenzePruefen();

@@ -34,6 +34,8 @@ struct Pruefparameter {
     double maxWeg = 0;       // Test endet bei diesem Weg (mm), 0 = keine Grenze
     double maxDehnung = 0;   // Test endet bei dieser Dehnung (%), 0 = keine Grenze
     double maxKraft = 0;     // Test endet bei dieser Kraft (N), 0 = keine Grenze
+    double maxFahrweg = 0;   // Test endet, wenn der Motor seit dem Start so weit gefahren ist (mm), 0 = keine Grenze.
+                             // Haelt den Schlitten vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht
     double geschwindigkeit = einstellung::GESCHWINDIGKEIT_MM_MIN;  // mm/min
     double messfrequenz = einstellung::MESSFREQUENZ_HZ;            // Messungen pro Sekunde
     double vorkraft = einstellung::VORKRAFT_N;                     // N, ab hier zaehlt die Dehnung
@@ -46,6 +48,9 @@ struct Pruefparameter {
 // Was schon eingegeben wurde. Erst wenn alles da ist, geht es weiter.
 struct Eingabe {
     bool nameOk = false, probeOk = false, materialOk = false, maxWegOk = false;
+    bool obenGenullt = false; // Probe oben eingespannt und Kraft genullt (Gewicht der Probe abgezogen)
+    int taraRest = 0;         // Nullen laeuft: so viele Kraftwerte fehlen noch, 0 = laeuft nicht
+    double taraSumme = 0;     // Summe der Kraftwerte beim Nullen
     bool bestaetigt = false;  // Probe ist gut zu sehen
     bool marker = false;      // Kamera sieht die 4 Marker
     bool linien = false;      // Linienpaar ist auf dem Handy bestaetigt und wird verfolgt (sonst kein Weg)
@@ -116,6 +121,7 @@ struct Test {
     bool bruch = false;                                     // Test endete mit Bruch
     bool schnell = false;                                   // schon auf Pruefgeschwindigkeit umgeschaltet
     double messlaenge = 0;                                  // L0 in mm (Linienabstand bei Vorkraft)
+    double motorStart = 0;                                  // Weg des Motors beim Start (mm), fuer maxFahrweg
     double maxKraft = 0, maxSpannung = 0, maxDehnung = 0;   // Ergebnis
     double dehnungBeiMaxKraft = 0;                          // Dehnung bei Hoechstkraft (%)
     double bruchSpannung = 0, bruchDehnung = 0;             // letzter Punkt vor dem Bruch

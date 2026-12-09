@@ -21,7 +21,11 @@ constexpr std::size_t NAME_MAX_ZEICHEN = 100;     // laengere Namen werden gekue
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
 constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
 constexpr double HANDFAHRT_MAX_KRAFT_N = 5;       // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
-                                                  // oder Druck). Weiter geht es dann nur in die entlastende Richtung
+                                                  // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende
+                                                  // Richtung
+constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
+constexpr double EINSPANNEN_MAX_KRAFT_N = 0.5;    // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
+                                                  // haben (Zug oder Druck). Sonst mit Up / Down entlasten
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler

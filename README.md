@@ -152,27 +152,34 @@ Fehler (Überlast, Not-Halt, Motortreiber, Wägezelle weg) -> FEHLER -> quittier
 
 | Handy | Befehl an C++ | Zustand |
 | --- | --- | --- |
-| Daten eingeben, «Kamera-Ansicht» | `set …`, `weiter`, `eingespannt` | BEREIT → EINSPANNEN → KAMERA |
+| Daten eingeben, Probe **oben** einspannen, «Oben eingespannt – Kraft nullen» | `set …`, `weiter`, `oben` | BEREIT → EINSPANNEN |
+| (Kraft wird genullt: Mittel über 1 s, das Gewicht der hängenden Probe fällt weg. Erst jetzt fahren die Taster Up / Down) | – | EINSPANNEN |
+| Mit Up / Down an die Probe fahren, **unten** einspannen ohne zu ziehen, «Unten eingespannt – Kamera-Ansicht» | `eingespannt` (nur wenn die Kraft höchstens 0.5 N ist) | EINSPANNEN → KAMERA |
 | Warten, bis das Linienpaar gefunden ist, im Vorschaubild prüfen | – | KAMERA |
 | «Probe gut sichtbar» (erst aktiv, wenn ein Paar gefunden ist) | Python übernimmt das Paar, dann `bestaetigen` | KAMERA |
 | «Test starten» | `start` (nur mit allen 4 Markern und verfolgtem Linienpaar) | NULLEN → PRUEFUNG |
 | (Vorlauf: Motor fährt, bis die Vorkraft erreicht ist; dann Dehnung = 0 und Messlänge L0 = Linienabstand) | – | PRUEFUNG |
-| «Stopp» oder Bruch / Grenze / Endschalter / Kamera > 3 s weg | `stopp` | AUSWERTEN → ENDE |
+| «Stopp» oder Bruch / Grenze / Fahrweg / Kamera > 3 s weg (Endschalter nur als Schutz) | `stopp` | AUSWERTEN → ENDE |
 | «Neuer Test» | `quittieren` | BEREIT |
 
 ## Prüfung und Messdaten
 
 Ablauf angelehnt an ISO 527.
 
-- **Vorkraft** (`set vorkraft`, Handy: 1 N): Kraft wird beim Start genullt, die Dehnung erst bei Vorkraft. Spiel in
-  den Klemmen zählt so nicht als Dehnung.
+- **Nullen der Kraft**: nachdem die Probe oben eingespannt ist und unten noch lose hängt (Befehl `oben`). So fällt ihr
+  Gewicht weg, und eine Kraft aus dem Einspannen unten bleibt sichtbar: Ist sie grösser als 0.5 N, geht es nicht weiter,
+  bis mit Up / Down entlastet ist. Beim Start wird die Kraft nicht noch einmal genullt.
+- **Vorkraft** (`set vorkraft`, Handy: 1 N): Die Dehnung zählt erst ab der Vorkraft. Spiel in den Klemmen zählt so
+  nicht als Dehnung.
 - **Messlänge L0** = Abstand der zwei Linien bei Vorkraft, gemessen von der Kamera (wie ein Video-Extensometer).
   Die eingegebene Probenlänge wird nur ohne Kamerawert benutzt.
 - **Geschwindigkeit**: bis 0.25 % Dehnung mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
   Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp` – **dieser Wert ist
   noch ein Platzhalter und muss am Prüfstand gemessen werden**.
-- **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, Endschalter, Stopp, oder
-  Kamera länger als 3 s ohne Linienabstand.
+- **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, max. Fahrweg, Stopp,
+  oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: 440 mm − 5 mm − Probenlänge)
+  zählt die Motorschritte seit dem Start und hält vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht.
+  Der **Endschalter** ist nur der mechanische Schutz und soll bei keinem Test erreicht werden.
   Im Vorlauf: Abbruch, wenn die Vorkraft nach 5 mm Motorweg nicht erreicht ist, Fehler bei negativer Kraft
   (Wägezelle verpolt?).
 - **Kamera-Lücken**: Ist der letzte Linienabstand älter als 0.5 s, wird kein Messpunkt gespeichert (Kraftgrenze und
@@ -228,8 +235,12 @@ Dehnung = Weg / L · 100 %.
 **Ganzer Ablauf ohne Hardware:** `SIM=1 ./start.sh`. Motor, Wägezelle und Endschalter sind dann simuliert
 (`steuerung/simulation/gpio_simulation.cpp`), alles andere ist das echte Programm.
 
-- Die simulierte Probe verhält sich wie PLA (Typ 5A, 4 × 2 mm: 0.3 mm Spiel, E = 3000 MPa, Bruch bei 3 % Dehnung und
-  ca. 380 N). Am Handy darum Breite 4 und Dicke 2 eingeben.
+- Die simulierte Probe ist ein Zugstab Typ 5A (4 × 2 mm, 0.3 mm Spiel). Am Handy darum Breite 4 und Dicke 2 eingeben.
+  Das Material bestimmt, wie sie sich verhält:
+  - **TPU** (Material enthält «TPU»): weich, E = 40 MPa. Sie reisst nie, der Test endet an der max. Dehnung oder am
+    Fahrweg (der Endschalter liegt wie am Prüfstand nach 365 mm Weg). Auch am Prüfstand reicht der Platz nie bis zum
+    Bruch.
+  - **alles andere:** wie PLA, E = 3000 MPa, Bruch bei 3 % Dehnung und ca. 380 N.
 - Das Handy muss zwei ruhende Linien zwischen den Markern sehen (z. B. auf Papier, Vorlage: `tests/testvorlage.py`).
   Die Simulation rechnet die Dehnung der simulierten Probe zum gemessenen Linienabstand dazu (`SIM_DEHNUNG=1`, setzt
   `start.sh` bei `SIM=1` selbst).
@@ -239,7 +250,7 @@ Dehnung = Weg / L · 100 %.
 
 | Aufruf | Prüft |
 | --- | --- |
-| `python3 tests/pruefablauf.py` | die Steuerung: 8 Abläufe (Eingaben, Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt …), CSV-Format, Fmax, Rm und Bruchdehnung gegen die simulierte Probe. Vorher bauen: `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build` |
+| `python3 tests/pruefablauf.py` | die Steuerung: 10 Abläufe (Eingaben, Bruch, Grenzen, Stopp, Kamera-Ausfall, Not-Halt, Einspannen in zwei Schritten, TPU bis zur max. Dehnung und bis zum Fahrweg …), CSV-Format, Fmax, Rm und Bruchdehnung gegen die simulierte Probe, dazu den E-Modul aus `datenverarbeitung.py`. Vorher bauen: `cmake -S steuerung -B steuerung/build && cmake --build steuerung/build` |
 | `python3 tests/optik_aufloesung.py` | wie fein die Linienmessung auflöst (künstliche Bilder, Rauschen und Fehler in µm) |
 | `python3 tests/optik_genauigkeit.py` | dasselbe unter schwierigen Bedingungen und für beide Proben-Arten (schräg, unscharf, verrauscht, ungleichmässig beleuchtet, JPEG) |
 | `python3 tests/fotos_marker.py` | 16 echte Handyfotos auf dem Markerblatt 180 × 267 mm. Das grosse Blatt gehört nur zu diesen Fotos; am Prüfstand gilt das 90-mm-Quadrat aus `webserver/kamera.py` |

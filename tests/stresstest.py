@@ -118,7 +118,9 @@ class Handy:
             v = 5   # langsam genug, dass die Probe nicht vor dem Kamera-Abbruch (3 s) bricht
         await self.befehl(f"set name stress_{nr:03d}_{art}", "set probe 75 4 2", "set material PLA", "set maxdehnung 20",
                           f"set geschwindigkeit {v}", "set egeschwindigkeit 0", "set vorkraft 1",
-                          f"set messfrequenz {frequenz}", "weiter", "eingespannt")
+                          f"set messfrequenz {frequenz}", "weiter", "oben")
+        await asyncio.sleep(1.3)   # Kraft nullen (oben eingespannt): Mittel aus 10 Kraftwerten
+        await self.befehl("eingespannt")
         if not await self.warten(lambda: self.zustand == "KAMERA", 5):
             return problem(f"Test {nr}: nicht in KAMERA ({self.zustand}, {self.meldungen[-3:]})")
         await self.cam.send_str(json.dumps({"linien": "neu"}))
