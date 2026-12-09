@@ -21,6 +21,15 @@ ARUCO_GROESSE_MM = 30        # Kantenlänge eines Markers
 ARUCO_LUECKE_MM = 30         # Lücke zwischen zwei Markern
 AUSSEN_MM = ARUCO_LUECKE_MM + 2 * ARUCO_GROESSE_MM   # Aussenkante bis Aussenkante = 90 mm
 
+# Die Probe liegt etwas näher an der Kamera als die Marker. Das Handy sieht sie darum etwas grösser, und der
+# Linienabstand wäre zu gross. Jeder Abstand wird mit diesem Faktor multipliziert (1.0 = Probe in der Ebene der Marker).
+# Ausrechnen: (KAMERA_ABSTAND - VORSTAND) / KAMERA_ABSTAND
+#   KAMERA_ABSTAND = Linse des Handys bis zur Ebene der Marker, VORSTAND = Oberfläche der Probe vor dieser Ebene
+#   Beispiel: 250 mm und 5 mm -> 245 / 250 = 0.98
+# Oder ausmessen: bekannten Abstand (z. B. Linien mit Schieblehre) durch den angezeigten teilen.
+# Die Dehnung in % ändert sich dadurch nicht (Weg und Messlänge werden gleich skaliert), nur die Werte in mm.
+TIEFEN_FAKTOR = 1.0
+
 PIXEL_PRO_MM = 10            # Auflösung des entzerrten Bildes (mehr = genauer, aber langsamer)
 ZIEL_GROESSE = AUSSEN_MM * PIXEL_PRO_MM             # Seitenlänge des entzerrten Bildes = 900 Pixel
 

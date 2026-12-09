@@ -2,7 +2,7 @@
 (main.py, Einstellungen in config.py). Diese Datei passt sie nur an den Live-Betrieb an.
 
 Gemessen wird im entzerrten Bild aus kamera.py. Dort ist der Massstab fest, darum stimmt mm ohne
-eigene Kalibrierung.
+eigene Kalibrierung. Nur dass die Probe näher an der Kamera liegt als die Marker, gleicht kamera.TIEFEN_FAKTOR aus.
 
 Ablauf pro Probe:
   1. Suchen:     in jedem Bild wird im ganzen Bild nach einem Linienpaar gesucht ("suche" / "gefunden")
@@ -29,7 +29,7 @@ import main as _linien          # noqa: E402
 
 _config.PRINT_DETAILS = False                       # sonst Dutzende Zeilen pro Bild im Terminal
 _config.SHOW_INTERMEDIATE_IMAGES = False            # keine eigenen Fenster (die macht server.py)
-_config.MM_PER_PIXEL = 1 / kamera.PIXEL_PRO_MM      # Massstab des entzerrten Bildes
+_config.MM_PER_PIXEL = kamera.TIEFEN_FAKTOR / kamera.PIXEL_PRO_MM   # Massstab auf der Probe (siehe kamera.py)
 _config.MODE = "AUTO"                               # beide Arten suchen, bis das Handy die Farbe meldet
 # Filter und Grenzen der Erkennung wie im ganzen Marker-Quadrat (900 Pixel), auch wenn kamera.py nur einen
 # schmalen Ausschnitt liefert: der Massstab ist derselbe (siehe REFERENCE_SIZE in LineDetection/config.py)
@@ -107,7 +107,7 @@ class Linienmessung:
         except Exception as fehler:
             print("Fehler in der Linienerkennung:", fehler)
             self.paar, self.abstand_px = None, None
-        return None if self.abstand_px is None else float(self.abstand_px) / kamera.PIXEL_PRO_MM
+        return None if self.abstand_px is None else float(self.abstand_px) * _config.MM_PER_PIXEL
 
     def bestaetigen(self):
         """Gefundenes Paar bestätigen. False, wenn gerade keins gefunden ist."""

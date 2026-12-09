@@ -45,6 +45,7 @@ gemessen wird, müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stim
 | Überlast | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Zusätzlich gilt der Anschlag des HX711 als Überlast (mit dem jetzigen Faktor bei ca. 830 N). |
 | HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (Z. 73) und `MESSFREQUENZ_HZ` (`einstellungen.hpp`) anpassen. |
 | Marker-Vorlage | `webserver/kamera.py` Z. 20–21 | Marker 30 mm, Lücke 30 mm | Die gedruckten Marker am Prüfstand nachmessen. Stimmt das Verhältnis Marker/Lücke nicht, stimmt der Linienabstand in mm nicht. |
+| Tiefen-Faktor | `webserver/kamera.py` `TIEFEN_FAKTOR` | 1.0 (Probe in der Ebene der Marker) | Die Probe liegt vor den Markern und wirkt darum grösser. Ausmessen: bekannten Linienabstand durch den angezeigten teilen, oder (Kamera-Abstand − Vorstand) / Kamera-Abstand. |
 
 ## Noch nicht umgesetzt (TODO im Code)
 
