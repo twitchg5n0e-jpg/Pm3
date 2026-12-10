@@ -3,14 +3,21 @@
 Stand wie in `steuerung/src/hardware/pins.hpp`. Wird dort ein Pin geändert, auch hier ändern.
 Ansicht von oben auf die Stiftleiste, Pin 1 ist bei der SD-Karte.
 
+**So liegt der Pi:** Bauteile nach oben, die Stiftleiste am oberen Rand, USB-A und LAN rechts, USB-C (Strom) und die
+zwei HDMI unten, SD-Karte links (Unterseite). Dann ist Pin 1 oben links in der inneren Reihe (eckiges Pad), Pin 2
+direkt darüber am Platinenrand. Ungerade Pins innen, gerade Pins am Rand; Pin 39 und 40 sind bei USB und LAN.
+
+**Strom für den Pi:** über die **USB-C-Buchse** (5.1 V, mindestens 3 A, vom DC-DC-Wandler am 24-V-Netzteil).
+Pin 2 und 4 (5 V) bleiben frei.
+
 **Legende:** ✅ vom Programm benutzt · ⏳ im Schema, vom Programm noch nicht benutzt · ⚪ vorbereitet, abgeschaltet · – frei
 
 ## Stiftleiste (40 Pins)
 
 | Anschluss | GPIO | Pin | Pin | GPIO | Anschluss |
 | ---: | ---: | :---: | :---: | :--- | :--- |
-| 3.3 V: DRV8434S ENABLE und VSDO, Endschalter VCC, Taster | 3V3 | **1** | **2** | 5V | Speisung 5 V |
-| – (I2C) | 2 | **3** | **4** | 5V | Speisung 5 V |
+| 3.3 V: DRV8434S ENABLE und VSDO, Endschalter VCC, Taster | 3V3 | **1** | **2** | 5V | – frei (Strom über USB-C) |
+| – (I2C) | 2 | **3** | **4** | 5V | – frei (Strom über USB-C) |
 | – (I2C) | 3 | **5** | **6** | GND | GND |
 | ✅ DRV8434S SLEEP | 4 | **7** | **8** | 14 | – (UART) |
 | GND | GND | **9** | **10** | 15 | – (UART) |
