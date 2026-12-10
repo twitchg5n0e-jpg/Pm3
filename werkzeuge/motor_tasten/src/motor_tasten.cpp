@@ -3,6 +3,7 @@
 //
 //   Drei Arten (Argument beim Start):
 //     ./motor_tasten                  Motor dreht abwechselnd TAKT_S Sekunden rechts, dann links (bis Ctrl+C)
+//     ./motor_tasten hoch | runter    Motor dreht dauernd in eine Richtung (bis Ctrl+C oder Endschalter)
 //     ./motor_tasten tasten           Up-Taster (GPIO9) gedrückt halten -> rechts (hoch),
 //                                     Down-Taster (GPIO11) gedrückt halten -> links (runter)
 //     ./motor_tasten schritte 10000   genau so viele Schritte rechts fahren (negativ = links), dann Ende.
@@ -282,6 +283,23 @@ static void wechselnFahren() {
     }
 }
 
+// ---- Art 1b: dauernd in eine Richtung, bis Ctrl+C oder Endschalter ----
+static void dauerFahren(Richtung r) {
+    std::printf("Bereit. Motor dreht dauernd %s. Ctrl+C = Ende.\n", r == HOCH ? "hoch (rechts)" : "runter (links)");
+    if (!faultOk()) { std::puts("FEHLER: AMIS-30543 meldet ERR – nicht gefahren."); return; }
+    if (amEndschalter(r)) { std::puts("Endschalter in Fahrrichtung ist schon gedrückt – nicht gefahren."); return; }
+    richtungSetzen(r);
+    const double zielPeriode = PERIODE_MIN_US / GESCHWINDIGKEIT;   // 20 % -> 2500 µs
+    double periode = startPeriode(zielPeriode);
+    long schritte = 0;
+    while (laufen && faultOk() && !amEndschalter(r)) {
+        schritt(periode, zielPeriode);
+        if (++schritte % 400 == 0) dmsPoll();               // Kraft ab und zu lesen, ohne den Takt zu stören
+    }
+    const char* grund = !laufen ? "Ctrl+C" : !faultOk() ? "ERR vom Treiber" : "Endschalter";
+    std::printf("Stopp nach %ld Schritten (%s).\n", schritte, grund);
+}
+
 // ---- Art 2: mit den Up/Down-Tastern ----
 static void tastenFahren() {
     gpio.input(TASTER_UP, Gpio::DOWN);                    // Taster nach 3,3 V: gedrückt = HIGH
@@ -345,6 +363,7 @@ static void schritteFahren(long n) {
 
 static int benutzung() {
     std::puts("Benutzung: motor_tasten                  abwechselnd rechts/links\n"
+              "           motor_tasten hoch | runter    dauernd in eine Richtung (bis Ctrl+C oder Endschalter)\n"
               "           motor_tasten tasten           mit Up/Down-Tastern\n"
               "           motor_tasten schritte <n>     genau n Schritte (negativ = links)");
     return 2;
@@ -352,9 +371,12 @@ static int benutzung() {
 
 int main(int argc, char** argv) {
     // Argumente zuerst prüfen, bevor der Treiber eingeschaltet wird
-    enum { WECHSELN, TASTEN, SCHRITTE } art = WECHSELN;
+    enum { WECHSELN, TASTEN, SCHRITTE, DAUER } art = WECHSELN;
+    Richtung dauerRichtung = HOCH;
     long n = 0;
     if (argc >= 2 && std::strcmp(argv[1], "tasten") == 0) art = TASTEN;
+    else if (argc >= 2 && std::strcmp(argv[1], "hoch") == 0) art = DAUER;
+    else if (argc >= 2 && std::strcmp(argv[1], "runter") == 0) { art = DAUER; dauerRichtung = RUNTER; }
     else if (argc >= 3 && std::strcmp(argv[1], "schritte") == 0) {
         char* ende = nullptr;
         n = std::strtol(argv[2], &ende, 10);
@@ -390,6 +412,7 @@ int main(int argc, char** argv) {
 
     if (art == TASTEN) tastenFahren();
     else if (art == SCHRITTE) schritteFahren(n);
+    else if (art == DAUER) dauerFahren(dauerRichtung);
     else wechselnFahren();
 
     // Motor aus (MOTEN = 0): kein Haltestrom mehr, Motor und Treiber werden sonst warm

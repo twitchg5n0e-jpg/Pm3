@@ -15,6 +15,13 @@ run: $(TARGET)
 tasten: $(TARGET)
 	./$(TARGET) tasten
 
+# dauernd in eine Richtung, bis Ctrl+C oder Endschalter
+hoch: $(TARGET)
+	./$(TARGET) hoch
+
+runter: $(TARGET)
+	./$(TARGET) runter
+
 # make schritte N=10000  (negativ = links)
 N ?= 10000
 schritte: $(TARGET)
@@ -23,4 +30,4 @@ schritte: $(TARGET)
 clean:
 	rm -f $(TARGET)
 
-.PHONY: all run tasten schritte clean
+.PHONY: all run tasten hoch runter schritte clean

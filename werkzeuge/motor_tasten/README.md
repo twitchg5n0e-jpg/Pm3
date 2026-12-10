@@ -7,6 +7,7 @@ Drei Arten:
 | Befehl | Was der Motor macht |
 | --- | --- |
 | `make run` | dreht abwechselnd `TAKT_S` Sekunden rechts und links, bis `Ctrl+C` |
+| `make hoch` / `make runter` | dreht dauernd in eine Richtung, bis Ctrl+C oder Endschalter |
 | `make tasten` | Up-Taster (GPIO 9) gedrückt halten → rechts, Down-Taster (GPIO 11) → links |
 | `make schritte N=10000` | fährt genau `N` Schritte rechts (negativ = links), dann Ende. Zum Bestimmen von `WEG_PRO_SCHRITT_MM` |
 
