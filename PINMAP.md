@@ -16,46 +16,53 @@ Pin 2 und 4 (5 V) bleiben frei.
 
 | Anschluss | GPIO | Pin | Pin | GPIO | Anschluss |
 | ---: | ---: | :---: | :---: | :--- | :--- |
-| 3.3 V: DRV8434S ENABLE und VSDO, Endschalter VCC, Taster | 3V3 | **1** | **2** | 5V | – frei (Strom über USB-C) |
+| 3.3 V: AMIS-30543 IOREF, Endschalter VCC, Taster | 3V3 | **1** | **2** | 5V | – frei (Strom über USB-C) |
 | – (I2C) | 2 | **3** | **4** | 5V | – frei (Strom über USB-C) |
 | – (I2C) | 3 | **5** | **6** | GND | GND |
-| ✅ DRV8434S SLEEP | 4 | **7** | **8** | 14 | – (UART) |
+| ✅ AMIS-30543 CLR | 4 | **7** | **8** | 14 | – (UART) |
 | GND | GND | **9** | **10** | 15 | – (UART) |
-| ✅ DRV8434S STEP | 17 | **11** | **12** | 18 | ⚪ Schlüsselschalter |
-| ✅ DRV8434S DIR | 27 | **13** | **14** | GND | GND |
-| ✅ DRV8434S FAULT | 22 | **15** | **16** | 23 | ✅ HX711 DAT |
+| ✅ AMIS-30543 NXT (Schritt) | 17 | **11** | **12** | 18 | ⚪ Schlüsselschalter |
+| ✅ AMIS-30543 DIR | 27 | **13** | **14** | GND | GND |
+| ✅ AMIS-30543 ERR | 22 | **15** | **16** | 23 | ✅ HX711 DAT |
 | 3.3 V: HX711 VDD und VCC | 3V3 | **17** | **18** | 24 | ✅ HX711 CLK |
 | ✅ Taster Start | 10 | **19** | **20** | GND | HX711 GND |
 | ✅ Taster Up | 9 | **21** | **22** | 25 | ✅ LED rot |
 | ✅ Taster Down | 11 | **23** | **24** | 8 | ✅ LED grün |
 | GND | GND | **25** | **26** | 7 | ✅ LED gelb |
 | – (reserviert, ID_SD) | 0 | **27** | **28** | 1 | – (reserviert, ID_SC) |
-| ✅ DRV8434S SCLK | 5 | **29** | **30** | GND | GND |
-| ✅ DRV8434S SDI | 6 | **31** | **32** | 12 | ✅ LED blau |
-| ✅ DRV8434S SDO | 13 | **33** | **34** | GND | GND |
+| ✅ AMIS-30543 CLK | 5 | **29** | **30** | GND | GND |
+| ✅ AMIS-30543 DI | 6 | **31** | **32** | 12 | ✅ LED blau |
+| ✅ AMIS-30543 DO | 13 | **33** | **34** | GND | GND |
 | ⚪ Not-Aus | 19 | **35** | **36** | 16 | – frei |
-| ✅ DRV8434S SCS | 26 | **37** | **38** | 20 | ✅ Endschalter oben |
+| ✅ AMIS-30543 CS | 26 | **37** | **38** | 20 | ✅ Endschalter oben |
 | GND | GND | **39** | **40** | 21 | ✅ Endschalter unten |
 
 ## Nach Baugruppe
 
-### Schrittmotor-Treiber DRV8434S
+### Schrittmotor-Treiber AMIS-30543 (Pololu md27a)
+
+Seit 10.12.2026 (vorher DRV8434S, dessen Endstufe defekt ist). Die Pins am Pi sind gleich geblieben.
 
 | Treiber | GPIO | Pin | Richtung | Bemerkung |
 | --- | ---: | ---: | --- | --- |
-| STEP | 17 | 11 | Pi → Treiber | jede steigende Flanke = ein Schritt |
+| NXT | 17 | 11 | Pi → Treiber | Schritt: jede steigende Flanke = ein Schritt |
 | DIR | 27 | 13 | Pi → Treiber | Drehrichtung |
-| FAULT | 22 | 15 | Treiber → Pi | aktiv LOW, interner Pull-up |
-| SLEEP | 4 | 7 | Pi → Treiber | HIGH = wach |
-| SCLK | 5 | 29 | Pi → Treiber | SPI-Takt |
-| SDI | 6 | 31 | Pi → Treiber | SPI-Daten |
-| SDO | 13 | 33 | Treiber → Pi | SPI-Daten |
-| SCS | 26 | 37 | Pi → Treiber | Chip Select, aktiv LOW |
-| ENABLE | – | 1 | – | fest an 3.3 V |
-| VSDO | – | 1 | – | **3.3 V, nicht 5 V** (sonst liefert SDO 5 V an den Pi) |
-| VMOT / GND | – | – | – | 24 V und 0 V, 100 µF dazwischen |
+| ERR | 22 | 15 | Treiber → Pi | Fehler = LOW (Open-Drain, auf dem Board nach IOREF hochgezogen) |
+| CLR | 4 | 7 | Pi → Treiber | HIGH = Reset (alle Register gelöscht). Im Betrieb LOW |
+| CLK | 5 | 29 | Pi → Treiber | SPI-Takt |
+| DI | 6 | 31 | Pi → Treiber | SPI-Daten |
+| DO | 13 | 33 | Treiber → Pi | SPI-Daten |
+| CS | 26 | 37 | Pi → Treiber | Chip Select, aktiv LOW |
+| IOREF | – | 1 | – | Logikspannung: **3.3 V** |
+| GND | – | 39 | – | GND vom Pi, verbunden mit GND vom Netzteil |
+| VMOT / GND | – | – | – | 24 V und 0 V (erlaubt 6 … 30 V), **100 µF (≥ 35 V) direkt dazwischen** |
+| MXP / MXN | – | – | – | Motorspule A |
+| MYP / MYN | – | – | – | Motorspule B |
+| POR/WD, SLA, VBB | – | – | – | frei lassen |
 
-Ohne die fünf Leitungen SLEEP, SCLK, SDI, SDO und SCS schaltet das Programm die Endstufe nicht ein.
+Das Programm setzt beim ersten Motorstart CLR kurz HIGH (Reset), stellt über SPI 1/16 Mikroschritt und den Strom
+(`MOTOR_STROM_MA` in `pins.hpp`, 1000 mA) ein und schaltet den Motor ein (MOTEN). Ohne CLK, DI, DO und CS bleibt der
+Motor aus. Strom höchstens ca. 1.8 A ohne Kühlkörper, maximal 3 A.
 
 ### Wägezelle (HX711)
 

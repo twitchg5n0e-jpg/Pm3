@@ -4,25 +4,25 @@
 // Pin-Nummern sind BCM-Nummern (GPIOxx), NICHT die physischen Pin-Nummern der Stiftleiste.
 //
 // Belegung (BCM -> Stiftleiste):
-//   GPIO  4 -> Pin  7   DRV8434S SLP
-//   GPIO  5 -> Pin 29   DRV8434S SCLK (SPI)
-//   GPIO  6 -> Pin 31   DRV8434S SDI  (SPI, Pi -> Treiber)
+//   GPIO  4 -> Pin  7   AMIS-30543 CLR (HIGH = Reset)
+//   GPIO  5 -> Pin 29   AMIS-30543 CLK (SPI)
+//   GPIO  6 -> Pin 31   AMIS-30543 DI  (SPI, Pi -> Treiber)
 //   GPIO  7 -> Pin 26   LED gelb
 //   GPIO  8 -> Pin 24   LED gruen
 //   GPIO  9 -> Pin 21   Taster Up   (Klemme von Hand nach oben)
 //   GPIO 10 -> Pin 19   Taster Start (Test starten)
 //   GPIO 11 -> Pin 23   Taster Down (Klemme von Hand nach unten)
 //   GPIO 12 -> Pin 32   LED blau
-//   GPIO 13 -> Pin 33   DRV8434S SDO  (SPI, Treiber -> Pi)
-//   GPIO 17 -> Pin 11   DRV8434S STEP
+//   GPIO 13 -> Pin 33   AMIS-30543 DO  (SPI, Treiber -> Pi)
+//   GPIO 17 -> Pin 11   AMIS-30543 NXT (Schritt)
 //   GPIO 20 -> Pin 38   Endschalter oben  (im Code "rechts")
 //   GPIO 21 -> Pin 40   Endschalter unten (im Code "links")
-//   GPIO 22 -> Pin 15   DRV8434S FAULT
+//   GPIO 22 -> Pin 15   AMIS-30543 ERR
 //   GPIO 23 -> Pin 16   HX711 DOUT
 //   GPIO 24 -> Pin 18   HX711 PD_SCK
 //   GPIO 25 -> Pin 22   LED rot
-//   GPIO 26 -> Pin 37   DRV8434S SCS  (SPI Chip Select)
-//   GPIO 27 -> Pin 13   DRV8434S DIR
+//   GPIO 26 -> Pin 37   AMIS-30543 CS  (SPI Chip Select)
+//   GPIO 27 -> Pin 13   AMIS-30543 DIR
 //
 // Abweichung vom Schema: Die blaue LED ist dort an GPIO 1 (Pin 28) gezeichnet. GPIO 1 ist ID_SC und vom Pi
 // fuer HAT-EEPROMs reserviert, darum hier GPIO 12 (Pin 32).
@@ -32,19 +32,19 @@
 namespace pins {
 
 // ---------------------------------------------------------------------------------------------
-// Schrittmotor mit Treiber DRV8434S
+// Schrittmotor mit Treiber AMIS-30543 (Pololu md27a). IOREF an 3.3 V, VMOT 6 ... 30 V (hier 24 V).
 // ---------------------------------------------------------------------------------------------
 
-constexpr unsigned PIN_STEP  = 17;  // jede Flanke HIGH = ein Schritt
+constexpr unsigned PIN_STEP  = 17;  // NXT: jede steigende Flanke = ein Schritt
 constexpr unsigned PIN_DIR   = 27;  // Drehrichtung
-constexpr unsigned PIN_FAULT = 22;  // Fehlermeldung, aktiv LOW
-constexpr unsigned PIN_SLP   = 4;   // HIGH = Treiber wach
+constexpr unsigned PIN_FAULT = 22;  // ERR: Fehlermeldung, aktiv LOW
+constexpr unsigned PIN_CLR   = 4;   // CLR: HIGH setzt den Treiber zurueck, im Betrieb LOW
 
-// Software-SPI zum DRV8434S
-constexpr unsigned PIN_SPI_SCLK = 5;   // Takt
-constexpr unsigned PIN_SPI_SDI  = 6;   // Daten Pi -> Treiber
-constexpr unsigned PIN_SPI_SDO  = 13;  // Daten Treiber -> Pi
-constexpr unsigned PIN_SPI_SCS  = 26;  // Chip Select, aktiv LOW
+// Software-SPI zum AMIS-30543 (SPI-Mode 0, 8 Bit)
+constexpr unsigned PIN_SPI_SCLK = 5;   // CLK: Takt
+constexpr unsigned PIN_SPI_SDI  = 6;   // DI: Daten Pi -> Treiber
+constexpr unsigned PIN_SPI_SDO  = 13;  // DO: Daten Treiber -> Pi
+constexpr unsigned PIN_SPI_SCS  = 26;  // CS: Chip Select, aktiv LOW
 
 // Pegel an DIR fuer "rechts". Dreht der Motor falsch herum -> false.
 constexpr bool DIR_RECHTS = true;
@@ -52,7 +52,7 @@ constexpr bool DIR_RECHTS = true;
 // Weg der Klemme (Traverse) pro Schritt in mm. Daraus wird die Zuggeschwindigkeit (mm/min) in die
 // Schrittperiode umgerechnet. = Weg pro Motorumdrehung / (Vollschritte pro Umdrehung * Mikroschritte).
 // Pruefstand: Riemen 2.2 : 1 ins Langsame, Spindel 2 mm Steigung, Motor 200 Schritte (1.8 Grad),
-// DRV8434S 1/16 Mikroschritt (Werkseinstellung).
+// Treiber auf 1/16 Mikroschritt eingestellt (motor.cpp).
 // Gemessen am Pruefstand (09.12.2026): 0.901 mm pro Motorumdrehung
 // (nominell 2 mm / 2.2 = 0.909 mm, also 0.9 % weniger; die echte Untersetzung ist 2 / 0.901 = 2.22).
 // -> 0.901 / (200 * 16) = 0.000281563 mm pro Schritt.
@@ -68,9 +68,10 @@ constexpr double WEG_PRO_SCHRITT_MM = WEG_PRO_MOTORUMDREHUNG_MM / (VOLLSCHRITTE_
 // (Motor dann ca. 94 U/min, Spindel 42 U/min).
 constexpr double SCHRITT_PERIODE_MIN_US = 200;
 
-// Motorstrom in Prozent des Maximalstroms des Treibers (6.25 % Schritte, 6.25 … 100).
+// Motorstrom pro Spule in mA. Der AMIS-30543 kann 245 ... 3000 mA in Stufen; genommen wird die naechste Stufe
+// darunter (1000 -> 955 mA). Ohne Kuehlkoerper hoechstens ca. 1800 mA. Nicht ueber den Nennstrom des Motors.
 // Wird der Motor oder der Treiber zu heiss -> kleiner; fehlt Kraft / verliert Schritte -> groesser.
-constexpr double STROM_PROZENT = 50.0;
+constexpr unsigned MOTOR_STROM_MA = 1000;
 
 // ---------------------------------------------------------------------------------------------
 // Endschalter-Module (VCC 3.3 V, GND, SGN an GPIO; interner Pull-up, betaetigt = LOW).

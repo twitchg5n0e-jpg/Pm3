@@ -1,5 +1,5 @@
 // =============================================================================
-// Schrittmotor mit zwei Tastern steuern  –  Raspberry Pi 4 + DRV8434S
+// Schrittmotor mit zwei Tastern steuern  –  Raspberry Pi 4 + AMIS-30543 (Pololu md27a)
 //
 //   Drei Arten (Argument beim Start):
 //     ./motor_tasten                  Motor dreht abwechselnd TAKT_S Sekunden rechts, dann links (bis Ctrl+C)
@@ -13,8 +13,8 @@
 //   Zeit gelesen – im Stillstand und während der Motor fährt.
 //   Beim Start wird tariert (Nullwert), danach Ausgabe alle DMS_AUSGABE_MS.
 //
-//   Endschalter wie in steuerung/: rechts drehen hält am rechten (GPIO25),
-//   links drehen am linken (GPIO16). Beim Beenden wird der Treiber abgeschaltet.
+//   Endschalter wie in steuerung/: rechts drehen hält am oberen (GPIO20),
+//   links drehen am unteren (GPIO21). Beim Beenden wird der Motor ausgeschaltet.
 //
 // Kompilieren:  make                  (oder g++ -O2 -std=c++17 -o motor_tasten motor_tasten.cpp)
 // Starten:      make run | make tasten | make schritte N=10000      (Beenden mit Ctrl+C)
@@ -34,7 +34,7 @@
 
 // ---------------- Pins (BCM) ----------------
 constexpr int STEP = 17, DIR = 27, FAULT = 22;
-constexpr int SLP = 4;                        // DRV8434S SLP (Pi-Pin 7): HIGH = Treiber wach
+constexpr int CLR = 4;                        // AMIS-30543 CLR (Pi-Pin 7): HIGH = Reset, im Betrieb LOW
 constexpr int TASTER_UP = 9, TASTER_DOWN = 11;
 constexpr int HX_DOUT = 23, HX_SCK = 24;      // HX711 (Dehnmessstreifen)
 constexpr int END_RECHTS = 20, END_LINKS = 21; // Endschalter oben / unten, interner Pull-up: betätigt = LOW
@@ -48,11 +48,11 @@ constexpr double PERIODE_MIN_US   = 500;  // µs pro Schritt bei Endgeschwindigk
 constexpr double RAMPE            = 0.97; // Beschleunigungsfaktor pro Schritt
 constexpr double GESCHWINDIGKEIT  = 0.20; // Anteil der Endgeschwindigkeit (0.20 = 20 %)
 
-// Software-SPI für den DRV8434S. Auf true setzen, sobald verdrahtet.
+// Software-SPI für den AMIS-30543 (SPI-Mode 0, 8 Bit). Ohne SPI bleibt der Motor aus.
 constexpr bool SPI_AKTIV = true;
-// Motorstrom in Prozent des Maximalstroms des Treibers (6.25 % Schritte, 6.25 … 100).
+// Motorstrom pro Spule in mA (245 ... 3000, nächste Stufe darunter; ohne Kühlkörper höchstens ca. 1800).
 // Wird der Motor oder der Treiber zu heiss -> kleiner; fehlt Kraft / verliert Schritte -> grösser.
-constexpr double STROM_PROZENT = 50.0;
+constexpr unsigned STROM_MA = 1000;
 constexpr int SPI_SCLK = 5, SPI_SDI = 6, SPI_SDO = 13, SPI_SCS = 26;
 
 // Dehnmessstreifen (HX711)
@@ -120,38 +120,54 @@ static void warteUs(double us) {
 }
 
 // ============================================================================
-// DRV8434S per Software-SPI einschalten (SPI-Mode 1, 16 Bit)
+// AMIS-30543 per Software-SPI (Mode 0, 8 Bit, wie Pololu AMIS30543.h und steuerung/src/hardware/motor/motor.cpp)
 // ============================================================================
-static uint16_t spiTransfer(uint16_t word) {
-    gpio.write(SPI_SCS, 0);
-    warteUs(1);                                   // SCS-Setup-Zeit
-    uint16_t rx = 0;
-    for (int i = 15; i >= 0; --i) {
+static uint8_t spiByte(uint8_t aus) {
+    uint8_t ein = 0;
+    for (int i = 7; i >= 0; --i) {
+        gpio.write(SPI_SDI, (aus >> i) & 1);      // Daten vor der steigenden Flanke anlegen
+        warteUs(1);
         gpio.write(SPI_SCLK, 1);
-        gpio.write(SPI_SDI, (word >> i) & 1);
+        ein = static_cast<uint8_t>((ein << 1) | gpio.read(SPI_SDO));
         warteUs(1);
-        rx = (rx << 1) | gpio.read(SPI_SDO);
         gpio.write(SPI_SCLK, 0);
-        warteUs(1);
     }
-    gpio.write(SPI_SCS, 1);
-    warteUs(2);                                   // SCS-High-Zeit vor dem nächsten Wort
-    return rx;
+    return ein;
 }
-static uint8_t drvRead(uint8_t a)             { return spiTransfer((1u << 14) | ((a & 0x1F) << 9)) & 0xFF; }
-static void    drvWrite(uint8_t a, uint8_t d) { spiTransfer(((a & 0x1F) << 9) | d); }
+static uint8_t amisLesen(uint8_t a) {
+    gpio.write(SPI_SCS, 0); warteUs(1);
+    spiByte(a & 0x1F);
+    uint8_t wert = spiByte(0);
+    gpio.write(SPI_SCS, 1); warteUs(3);
+    return wert;
+}
+static void amisSchreiben(uint8_t a, uint8_t d) {
+    gpio.write(SPI_SCS, 0); warteUs(1);
+    spiByte(static_cast<uint8_t>(0x80 | (a & 0x1F)));
+    spiByte(d);
+    gpio.write(SPI_SCS, 1); warteUs(3);           // erst mit CS HIGH wird der Wert übernommen
+}
+constexpr uint8_t WR = 0x0, CR0 = 0x1, CR1 = 0x2, CR2 = 0x3, CR3 = 0x9, SR0 = 0x4, SR1 = 0x5, SR2 = 0x6;
 
-static void drvEnable() {
-    drvWrite(0x06, drvRead(0x06) | 0x80);   // CTRL4: CLR_FLT (Fehler löschen)
-    // CTRL1: TRQ_DAC (Bit 7..4), 0000 = 100 %, jede Stufe -6.25 %, 1111 = 6.25 %
-    int stufe = static_cast<int>((100.0 - STROM_PROZENT) / 6.25 + 0.5);
-    if (stufe < 0) stufe = 0;
-    if (stufe > 15) stufe = 15;
-    drvWrite(0x03, static_cast<uint8_t>((drvRead(0x03) & 0x0F) | (stufe << 4)));
-    uint8_t ctrl1 = drvRead(0x03);
-    std::printf("DRV8434S Strom = %.2f %% (CTRL1 = 0x%02X)\n", 100.0 - 6.25 * (ctrl1 >> 4), ctrl1);
-    drvWrite(0x04, drvRead(0x04) | 0x80);   // CTRL2: EN_OUT  (Endstufe ein)
-    std::printf("DRV8434S CTRL2 = 0x%02X (Bit 7 muss 1 sein)\n", drvRead(0x04));
+static uint8_t stromCode(unsigned mA) {
+    constexpr unsigned STUFEN[] = {245,  355,  395,  445,  485,  540,  585,  640,  715,  780,  870,  955, 1060,
+                                   1150, 1260, 1405, 1520, 1695, 1850, 2070, 2240, 2440, 2700, 2845, 3000};
+    uint8_t code = 0;
+    for (unsigned i = 0; i < sizeof STUFEN / sizeof STUFEN[0]; ++i)
+        if (mA >= STUFEN[i]) code = static_cast<uint8_t>(i + 1);
+    return code;
+}
+
+static void amisEinschalten() {
+    const uint8_t cr0 = static_cast<uint8_t>((0b001 << 5) | stromCode(STROM_MA));  // 1/16 Mikroschritt
+    amisSchreiben(CR2, 0);
+    amisSchreiben(WR, 0);
+    amisSchreiben(CR0, cr0);
+    amisSchreiben(CR1, 0);
+    amisSchreiben(CR3, 0);
+    amisSchreiben(CR2, 0x80);                     // MOTEN: Motor ein
+    std::printf("AMIS-30543: CR0 = 0x%02X (soll 0x%02X), CR2 = 0x%02X (soll 0x80), Status SR0/1/2 = 0x%02X/0x%02X/0x%02X\n",
+                amisLesen(CR0), cr0, amisLesen(CR2), amisLesen(SR0) & 0x7F, amisLesen(SR1) & 0x7F, amisLesen(SR2) & 0x7F);
 }
 
 // ============================================================================
@@ -241,7 +257,7 @@ static void wechselnFahren() {
         dmsPoll();
 
         if (!faultOk()) {
-            std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt.");
+            std::puts("FEHLER: AMIS-30543 meldet ERR – Motor gesperrt.");
             while (laufen && !faultOk()) { dmsPoll(); usleep(50000); }
             continue;
         }
@@ -279,7 +295,7 @@ static void tastenFahren() {
         const Richtung r = gewuenschteRichtung();
 
         if (!faultOk()) {
-            if (!faultGemeldet) std::puts("FEHLER: DRV8434S meldet FAULT – Motor gesperrt.");
+            if (!faultGemeldet) std::puts("FEHLER: AMIS-30543 meldet ERR – Motor gesperrt.");
             faultGemeldet = true;
             usleep(50000);
             continue;
@@ -307,7 +323,7 @@ static void tastenFahren() {
 static void schritteFahren(long n) {
     const Richtung r = n >= 0 ? HOCH : RUNTER;
     const long ziel = n >= 0 ? n : -n;
-    if (!faultOk()) { std::puts("FEHLER: DRV8434S meldet FAULT – nicht gefahren."); return; }
+    if (!faultOk()) { std::puts("FEHLER: AMIS-30543 meldet ERR – nicht gefahren."); return; }
     std::printf("Fahre %ld Schritte %s ... (Ctrl+C = Abbruch)\n", ziel, r == HOCH ? "rechts" : "links");
     richtungSetzen(r);
 
@@ -352,9 +368,9 @@ int main(int argc, char** argv) {
     std::signal(SIGHUP, onSignal);            // SSH-Verbindung weg: auch sauber beenden (Treiber aus)
 
     gpio.output(STEP); gpio.output(DIR);
-    gpio.output(SLP, 0); warteUs(1000);       // Treiber kurz schlafen legen = Register-Reset
-    gpio.write(SLP, 1);                       // Treiber aufwecken
-    warteUs(5000);                            // Aufwachzeit abwarten (> 1.2 ms)
+    gpio.output(CLR, 1); warteUs(1000);       // CLR kurz HIGH = Reset (alle Register und Fehler gelöscht)
+    gpio.write(CLR, 0);                       // im Betrieb LOW
+    warteUs(1000);
     gpio.input(FAULT, Gpio::UP);
     gpio.input(END_RECHTS, Gpio::UP);
     gpio.input(END_LINKS, Gpio::UP);
@@ -367,7 +383,7 @@ int main(int argc, char** argv) {
     if (SPI_AKTIV) {
         gpio.output(SPI_SCLK, 0); gpio.output(SPI_SDI, 0); gpio.output(SPI_SCS, 1);
         gpio.input(SPI_SDO, Gpio::NONE);
-        drvEnable();
+        amisEinschalten();
     }
 
     if (DMS_AKTIV) dmsTarieren();
@@ -376,10 +392,9 @@ int main(int argc, char** argv) {
     else if (art == SCHRITTE) schritteFahren(n);
     else wechselnFahren();
 
-    // Motor aus: Endstufe ab (kein Haltestrom mehr, Motor und Treiber werden sonst warm) und Treiber schlafen legen
+    // Motor aus (MOTEN = 0): kein Haltestrom mehr, Motor und Treiber werden sonst warm
     gpio.write(STEP, 0);
-    if (SPI_AKTIV) drvWrite(0x04, drvRead(0x04) & 0x7F);   // CTRL2: EN_OUT aus
-    gpio.write(SLP, 0);
+    if (SPI_AKTIV) amisSchreiben(CR2, 0);
     std::puts("\nBeendet, Treiber aus.");
     return 0;
 }

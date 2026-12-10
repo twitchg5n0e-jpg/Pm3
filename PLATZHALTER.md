@@ -26,7 +26,7 @@ müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Kraft und F
 | Was | Wo | Jetzt | Prüfen |
 | --- | --- | --- | --- |
 | Drehrichtung | `pins.hpp` `DIR_RECHTS`, `einstellungen.hpp` `ZUG_RICHTUNG` | `true`, `'r'` | Fahren die Klemmen bei «Test starten» auseinander? Sonst `DIR_RECHTS` umdrehen. Der Endschalter oben (GPIO 20) muss in Zugrichtung liegen. |
-| Motorstrom | `pins.hpp` `STROM_PROZENT` | 50 % | Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. |
+| Motorstrom | `pins.hpp` `MOTOR_STROM_MA` | 1000 mA (Stufe 955 mA) | Nicht über den Nennstrom des Motors. Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. Ohne Kühlkörper höchstens ca. 1800 mA. |
 | Höchste Schrittrate | `pins.hpp` `SCHRITT_PERIODE_MIN_US` | 200 µs (= 84 mm/min) | Bei Schrittverlust grösser machen. |
 | Überlast | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Der HX711 selbst stösst mit dem jetzigen Faktor erst bei ca. 4300 N an. TPU braucht unter 100 N. |
 | HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (`pins.hpp`) und `MESSFREQUENZ_HZ` (`einstellungen.hpp`) anpassen. |
@@ -35,11 +35,11 @@ müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Kraft und F
 
 ## Verdrahtung und Einrichtung (offen)
 
-- **FAULT anschliessen** – GPIO 22 (Pin 15) zum nFAULT des DRV8434S. Ohne ihn merkt das Programm keinen Treiberfehler
+- **ERR anschliessen** – GPIO 22 (Pin 15) zum ERR des AMIS-30543. Ohne ihn merkt das Programm keinen Treiberfehler
   (z. B. eine abgerissene Motorlitze) und schickt weiter Schritte.
-- **Herunterfahren mit Up + Down** braucht `sudo` ohne Passwort für `shutdown`. Auf dem neu aufgesetzten Pi
-  (10.12.2026) verlangt `sudo` ein Passwort. Einrichten mit einer Datei `/etc/sudoers.d/pruefstand`:
-  `user ALL=(root) NOPASSWD: /usr/sbin/shutdown`
+- **Herunterfahren mit Up + Down** braucht `sudo` ohne Passwort für `shutdown`. Auf dem Pi eingerichtet
+  (10.12.2026) mit der Datei `/etc/sudoers.d/pruefstand`: `user ALL=(root) NOPASSWD: /usr/sbin/shutdown`.
+  Nach einem Neuaufsetzen der SD-Karte wieder anlegen.
 - **Not-Aus trennt auch den Pi** (er sitzt vor dem 24-V-Netzteil, der DC-DC-Wandler für den Pi hängt daran). Ein
   harter Stromausfall kann die SD-Karte beschädigen. Vorher mit Up + Down herunterfahren. Besser: Not-Aus nur in die
   24-V-Leitung zum Treiber, der Pi bleibt am Netzteil.
@@ -47,7 +47,7 @@ müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Kraft und F
 ## Noch nicht umgesetzt (im Code)
 
 - **Treiber nach einem Ausfall der 24 V neu einschalten** – `steuerung/src/hardware/motor/motor.cpp` schaltet den
-  DRV8434S nur beim ersten Motorstart ein (`einschalten()`). Fehlen die 24 V einmal (Not-Aus, Schlüsselschalter),
+  AMIS-30543 nur beim ersten Motorstart ein (`einschalten()`). Fehlen die 24 V einmal (Not-Aus, Schlüsselschalter),
   setzt sich der Treiber zurück, die Endstufe bleibt aus, und der Motor dreht erst nach einem Neustart des Programms.
 
 ## Erledigt

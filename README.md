@@ -55,7 +55,7 @@ Pm3/
 │       │   ├── pins.hpp         alle Pins und Hardware-Werte an einem Ort
 │       │   ├── bedienung/       LEDs, Taster Start / Up / Down, Not-Aus, Schlüsselschalter
 │       │   ├── gpio/            Pins des Raspberry Pi 4 schalten und lesen
-│       │   ├── motor/           Schrittmotor mit Treiber DRV8434S
+│       │   ├── motor/           Schrittmotor mit Treiber AMIS-30543
 │       │   └── sensoren/        Wägezelle (HX711) und Endschalter
 │       └── netzwerk/            TCP-Verbindung zum Webserver (127.0.0.1:7000)
 │
