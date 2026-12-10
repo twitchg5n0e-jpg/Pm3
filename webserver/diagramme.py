@@ -21,6 +21,9 @@ from matplotlib.figure import Figure      # noqa: E402
 WEITERE = [("Weg", "Kraft"), ("Zeit", "Kraft"), ("Zeit", "Dehnung"), ("Zeit", "Spannung")]
 FARBE, FARBE_HILFE = "#2F75B5", "#C00000"
 E_VON_PROZENT, E_BIS_PROZENT = 0.5, 5.0      # Bereich für den E-Modul in % Dehnung
+FARBE_ROH = "#9DC3E6"                         # Messwerte ungeglättet (dünn, hell hinter der geglätteten Kurve)
+AUSREISSER_FENSTER = 7     # Ausreisser: Wert weicher als 3 x MAD vom Median der 7 Nachbarn ab -> durch den Median ersetzt
+GLAETTEN_FENSTER = 5       # danach gleitender Mittelwert über so viele Punkte (ungerade)
 
 
 def zahl(text):
@@ -28,6 +31,52 @@ def zahl(text):
         return float(text)
     except (TypeError, ValueError):
         return None
+
+
+def ausreisser_weg(werte, fenster=AUSREISSER_FENSTER, schwelle=3.0):
+    """Hampel-Filter: Weicht ein Wert mehr als `schwelle` x die typische Streuung (MAD) vom Median seiner Nachbarn
+    ab, ist er ein Ausreisser und wird durch diesen Median ersetzt. Echte Sprünge (Bruch) bleiben, sobald mehr als
+    die Hälfte des Fensters sie zeigt."""
+    werte = np.asarray(werte, dtype=float)
+    n, h = len(werte), fenster // 2
+    if n < fenster:
+        return werte.copy()
+    aus = werte.copy()
+    for i in range(n):
+        teil = werte[max(0, i - h):i + h + 1]
+        median = np.median(teil)
+        mad = 1.4826 * np.median(np.abs(teil - median))
+        if abs(werte[i] - median) > schwelle * max(mad, 1e-9):
+            aus[i] = median
+    return aus
+
+
+def _mittel(werte, fenster):
+    """Gleitender Mittelwert, zentriert, am Rand über weniger Punkte."""
+    n, h = len(werte), fenster // 2
+    summe = np.concatenate(([0.0], np.cumsum(werte)))
+    von = np.clip(np.arange(n) - h, 0, n)
+    bis = np.clip(np.arange(n) + h + 1, 0, n)
+    return (summe[bis] - summe[von]) / (bis - von)
+
+
+def glaetten(werte, fenster=GLAETTEN_FENSTER):
+    """Ausreisser weg, dann gleitender Mittelwert.
+
+    Derselbe Wert mehrmals hintereinander ist kein neuer Messwert (Kamera ~5 Bilder/s, oder der HX711 lieferte nach
+    einer Störung eine Weile nichts und der letzte, oft falsche Wert blieb stehen). Darum nur mit den neuen Werten
+    rechnen und dazwischen linear auffüllen: Sonst zählte ein falscher Wert, der 5x in der CSV steht, wie 5 Werte
+    und der Ausreisser-Filter hielte ihn für echt."""
+    werte = np.asarray(werte, dtype=float)
+    n = len(werte)
+    if n < fenster:
+        return werte.copy()
+    neu = np.concatenate(([True], werte[1:] != werte[:-1]))
+    stellen = np.flatnonzero(neu)
+    if len(stellen) < fenster:
+        return werte.copy()
+    gefiltert = _mittel(ausreisser_weg(werte[stellen]), fenster)
+    return np.interp(np.arange(n), stellen, gefiltert)
 
 
 def csv_lesen(pfad):
@@ -45,8 +94,11 @@ def csv_lesen(pfad):
     if werte.size == 0:                                # Kopf da, aber noch kein Messpunkt
         werte = np.zeros((0, 4))
     zeit = werte[:, 1] / 1000          # ms -> s
-    weg = werte[:, 2]                  # Delta L in mm
-    kraft = werte[:, 3]                # N
+    weg_roh = werte[:, 2]              # Delta L in mm
+    kraft_roh = werte[:, 3]            # N
+    # Geglättet und ohne Ausreisser (Kamera und Wägezelle rauschen). Kennwerte und Diagramme aus diesen Werten,
+    # die rohen Werte bleiben in der CSV und erscheinen hell im Diagramm.
+    weg, kraft = glaetten(weg_roh), glaetten(kraft_roh)
     spannung = kraft / (B * T)         # MPa
     dehnung = weg / L0 * 100           # %
 
@@ -54,10 +106,17 @@ def csv_lesen(pfad):
     einheiten = ["s", "mm", "N", "%", "MPa"]
     daten = {"Zeit": list(zeit), "Weg": list(weg), "Kraft": list(kraft),
              "Dehnung": list(dehnung), "Spannung": list(spannung)}
+    roh = {"Zeit": list(zeit), "Weg": list(weg_roh), "Kraft": list(kraft_roh),
+           "Dehnung": list(weg_roh / L0 * 100), "Spannung": list(kraft_roh / (B * T))}
 
     probe = {"Prüfung": (name, ""), "Messlänge L0": (f"{L0:.3f}", "mm"),
              "Breite": (f"{B:.2f}", "mm"), "Dicke": (f"{T:.2f}", "mm")}
     ergebnis = {}
+    if len(kraft):
+        i = int(np.argmax(kraft))
+        ergebnis["Fmax (geglättet)"] = (f"{kraft[i]:.1f}", "N")
+        ergebnis["Rm (geglättet)"] = (f"{spannung[i]:.2f}", "MPa")
+        ergebnis["Dehnung bei Fmax"] = (f"{dehnung[i]:.2f}", "%")
    
 
     # E-Modul: lineare Regression im Bereich E_VON_PROZENT ... E_BIS_PROZENT
@@ -70,11 +129,13 @@ def csv_lesen(pfad):
         ergebnis["E-Modul"] = (f"{steigung * 100:.1f}", "MPa")      # MPa pro % -> MPa
         ergebnis["E-Achsenabschnitt"] = (f"{achse:.4f}", "MPa")
         ergebnis["R²"] = (f"{1 - ss_res / ss_tot:.4f}", "")
-    return {"PROBE": probe, "ERGEBNIS": ergebnis}, spalten, einheiten, daten
+    return {"PROBE": probe, "ERGEBNIS": ergebnis, "_roh": roh}, spalten, einheiten, daten
 
 
-def _achse(ax, daten, einheit, x, y):
-    ax.plot(daten[x], daten[y], color=FARBE, linewidth=1.4)
+def _achse(ax, daten, einheit, x, y, roh=None):
+    if roh:   # ungeglättete Messwerte hell dahinter: man sieht, was die Glättung gemacht hat
+        ax.plot(roh[x], roh[y], color=FARBE_ROH, linewidth=0.8, label="Messwerte")
+    ax.plot(daten[x], daten[y], color=FARBE, linewidth=1.6, label="geglättet" if roh else None)
     ax.set_xlabel(f"{x} [{einheit[x]}]")
     ax.set_ylabel(f"{y} [{einheit[y]}]")
     ax.set_title(f"{y}–{x}", fontweight="bold")
@@ -85,6 +146,7 @@ def _achse(ax, daten, einheit, x, y):
 def pdf(pfad_csv):
     """Erstellt das Diagramm-PDF und gibt es als Bytes zurück."""
     bloecke, spalten, einheiten, daten = csv_lesen(pfad_csv)
+    roh = bloecke.pop("_roh", None)
     einheit = dict(zip(spalten, einheiten))
     ergebnis = bloecke.get("ERGEBNIS", {})
     probe = bloecke.get("PROBE", {})
@@ -97,7 +159,7 @@ def pdf(pfad_csv):
         if "Dehnung" in daten and "Spannung" in daten and daten["Dehnung"]:
             fig = Figure(figsize=(11.69, 8.27))   # A4 quer
             ax = fig.add_axes([0.07, 0.1, 0.62, 0.78])
-            _achse(ax, daten, einheit, "Dehnung", "Spannung")
+            _achse(ax, daten, einheit, "Dehnung", "Spannung", roh)
             ax.set_title("Spannung–Dehnung", fontweight="bold")
             eps_max = max(e for e in daten["Dehnung"] if e is not None)
             sig_max = max(s for s in daten["Spannung"] if s is not None)
@@ -132,7 +194,7 @@ def pdf(pfad_csv):
             fig = Figure(figsize=(11.69, 8.27))
             achsen = fig.subplots(zeilen_n, spalten_n, squeeze=False)
             for ax, (x, y) in zip(achsen.flat, vorhanden):
-                _achse(ax, daten, einheit, x, y)
+                _achse(ax, daten, einheit, x, y, roh)
             for ax in list(achsen.flat)[len(vorhanden):]:
                 ax.axis("off")
             fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")

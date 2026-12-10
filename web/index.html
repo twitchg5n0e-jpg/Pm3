@@ -174,6 +174,10 @@
   <!-- Keine Voreinstellung: Die Linienerkennung sucht nur die Striche, die zur Farbe passen
        (schwarze Probe: helle Striche). Eine falsche Voreinstellung fände gar nichts. -->
   <input type="hidden" id="farbe" value="">
+  <label style="margin-top:10px">Prüfgeschwindigkeit (mm/min)
+    <input id="geschwindigkeit" type="number" inputmode="decimal" min="0.1" step="0.5" placeholder="leer = 5 mm/min">
+  </label>
+  <p class="hinweis">Langsamer = mehr Messpunkte (10 pro Sekunde): bei <b id="vAnzeige">5</b> mm/min etwa <b id="punkteProProzent">–</b> Punkte pro 1 % Dehnung.</p>
   <label style="margin-top:10px">Stopp bei Dehnung (%)
     <input id="stoppDehnung" type="number" inputmode="decimal" min="0" step="1" placeholder="leer = so weit wie möglich">
   </label>
@@ -261,7 +265,9 @@ const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
-const PRUEFGESCHWINDIGKEIT = 50;           // mm/min, der ganze Test mit derselben Geschwindigkeit (weiches TPU)
+const PRUEFGESCHWINDIGKEIT = 5;            // mm/min, wenn auf dem Handy nichts eingegeben ist (früher fest 50: Test 2
+                                           // dauerte so nur 8.5 s und hatte 86 Punkte; langsamer = mehr Punkte, die
+                                           // Wägezelle liefert 10 Werte/s)
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
 const KLEMMEN_ABSTAND_MAX_MM = 440;
@@ -296,6 +302,7 @@ function probe() {
 function maxDehnungAuto(L) {
   return L > 0 ? Math.max(0, Math.floor((KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L) / L * 100)) : 0;
 }
+function geschwindigkeit() { return parseFloat($('geschwindigkeit').value) > 0 ? parseFloat($('geschwindigkeit').value) : PRUEFGESCHWINDIGKEIT; }
 function testName() { return $('testname').value.trim(); }
 function material() { return $('material').value.trim(); }
 function farbe() { return $('farbe').value; }   // 'schwarz', 'weiss' oder '' (noch nicht gewählt)
@@ -311,6 +318,9 @@ function zeigeProbe() {
   $('flaeche').textContent = p.A.toFixed(2);
   $('maxDehnungAnzeige').textContent = p.maxProzent.toFixed(0);
   $('stoppWeg').textContent = p.fahrweg.toFixed(1);
+  // 1 % Dehnung = L/100 mm, bei v mm/min dauert das L/100/v*60 s, 10 Punkte pro s
+  $('punkteProProzent').textContent = p.L > 0 ? Math.round(p.L / 100 / geschwindigkeit() * 60 * 10) : '–';
+  $('vAnzeige').textContent = geschwindigkeit();
   $('stoppSchritte').textContent = Math.round(p.fahrweg / WEG_PRO_SCHRITT_MM).toLocaleString('de-CH');
 }
 
@@ -332,7 +342,7 @@ function neueMessung() {
 // sonst stuende nach dem Laden wieder die leere Eingabe da (und "Unten eingespannt" ginge erst nach neuem Ausfüllen)
 // =====================================================================
 const SPEICHER_EINGABE = 'pruefstand.eingabe', SPEICHER_TEST = 'pruefstand.test';
-const EINGABE_FELDER = ['testname', 'material', 'laenge', 'breite', 'dicke', 'farbe', 'stoppDehnung'];
+const EINGABE_FELDER = ['testname', 'material', 'laenge', 'breite', 'dicke', 'farbe', 'stoppDehnung', 'geschwindigkeit'];
 function eingabeSpeichern() {
   if (NUR_ANSICHT) return;
   try {
@@ -414,12 +424,14 @@ function zeichne() {
   g.scale(dpr, dpr);
   g.clearRect(0, 0, w, h);
 
-  const xWerte = messwerte.map(m => m.dehnung);
-  const yWerte = messwerte.map(m => m.spannung);
+  // Ungeglättet hell dahinter, darüber ohne Ausreisser und geglättet (gleich wie webserver/diagramme.py)
+  const xRoh = messwerte.map(m => m.dehnung), yRoh = messwerte.map(m => m.spannung);
+  const xWerte = glaetten(xRoh), yWerte = glaetten(yRoh);
 
   const links = 44, unten = 26, oben = 8, rechts = 16;
   const bw = w - links - rechts, bh = h - oben - unten;
   // Achse waechst mit den Messwerten (nicht bis max. Dehnung: bei weichem TPU 600 %, der Anfang waere unlesbar)
+  // Achse nach der geglätteten Kurve: ein Ausreisser soll sie nicht zusammendrücken (er wird abgeschnitten)
   const xMax = Math.max(10, ...xWerte) * 1.1;
   const yMax = Math.max(1, ...yWerte) * 1.1;
   const x = v => links + v / xMax * bw;
@@ -435,15 +447,41 @@ function zeichne() {
   g.save(); g.translate(10, oben + bh / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center';
   g.fillText('MPa', 0, 0); g.restore();
 
-  if (xWerte.length > 1) {
-    g.strokeStyle = '#3b9eff'; g.lineWidth = 2; g.lineJoin = 'round';
+  const linie = (xs, ys, farbe, breite) => {
+    if (xs.length < 2) return;
+    g.save(); g.beginPath(); g.rect(links, oben, bw, bh); g.clip();   // Ausreisser nicht über die Achsen malen
+    g.strokeStyle = farbe; g.lineWidth = breite; g.lineJoin = 'round';
     g.beginPath();
-    for (let i = 0; i < xWerte.length; i++) {
-      if (i === 0) g.moveTo(x(xWerte[i]), y(yWerte[i]));
-      else g.lineTo(x(xWerte[i]), y(yWerte[i]));
-    }
-    g.stroke();
+    xs.forEach((xv, i) => i ? g.lineTo(x(xv), y(ys[i])) : g.moveTo(x(xv), y(ys[i])));
+    g.stroke(); g.restore();
+  };
+  linie(xRoh, yRoh, 'rgba(59,158,255,0.25)', 1);
+  linie(xWerte, yWerte, '#3b9eff', 2);
+}
+
+// Ausreisser weg (Hampel: weiter als 3 x MAD vom Median der 7 Nachbarn -> Median), dann Mittel über 5 Punkte.
+// Gleiche Werte hintereinander sind kein neuer Messwert (Kamera langsamer als der Messtakt, oder ein falscher Wert
+// blieb stehen): nur mit den neuen Werten rechnen und dazwischen auffüllen.
+function glaetten(werte, fenster = 5, hampel = 7) {
+  const stellen = werte.map((v, i) => i).filter(i => i === 0 || werte[i] !== werte[i - 1]);
+  if (stellen.length < hampel) return werte;
+  const median = a => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1]; };
+  const neu = stellen.map(i => werte[i]);
+  const ohne = neu.map((v, i) => {
+    const teil = neu.slice(Math.max(0, i - (hampel >> 1)), i + (hampel >> 1) + 1);
+    const m = median(teil), mad = 1.4826 * median(teil.map(t => Math.abs(t - m)));
+    return Math.abs(v - m) > 3 * Math.max(mad, 1e-9) ? m : v;
+  });
+  const h = fenster >> 1;
+  const glatt = ohne.map((v, i) => { const t = ohne.slice(Math.max(0, i - h), i + h + 1); return t.reduce((a, b) => a + b) / t.length; });
+  // zurück auf alle Punkte: zwischen zwei neuen Werten linear
+  const aus = new Array(werte.length);
+  for (let k = 0; k < stellen.length; k++) {
+    const von = stellen[k], bis = k + 1 < stellen.length ? stellen[k + 1] : werte.length;
+    for (let i = von; i < bis; i++)
+      aus[i] = k + 1 < stellen.length ? glatt[k] + (glatt[k + 1] - glatt[k]) * (i - von) / (bis - von) : glatt[k];
   }
+  return aus;
 }
 window.addEventListener('resize', zeichne);
 
@@ -859,9 +897,9 @@ function eingabeSenden() {
   befehl('set maxdehnung 0');
   befehl('set fahrweg ' + p.fahrweg.toFixed(3));
   befehl('set farbe ' + farbe());
-  // Fest, nicht auf dem Handy einstellbar: konstante Geschwindigkeit (egeschwindigkeit 0 = kein langsamer
+  // Geschwindigkeit vom Handy (leer = PRUEFGESCHWINDIGKEIT), den ganzen Test gleich (egeschwindigkeit 0 = kein langsamer
   // E-Modul-Abschnitt am Anfang), Messung ab 1 N Vorkraft (das Spiel in den Klemmen zaehlt nicht als Dehnung)
-  befehl('set geschwindigkeit ' + PRUEFGESCHWINDIGKEIT);
+  befehl('set geschwindigkeit ' + geschwindigkeit());
   befehl('set egeschwindigkeit 0');
   befehl('set vorkraft ' + VORKRAFT_N);
   return true;
@@ -928,7 +966,7 @@ $('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
   befehl('quittieren');
 };
 
-['laenge', 'breite', 'dicke', 'stoppDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
+['laenge', 'breite', 'dicke', 'stoppDehnung', 'geschwindigkeit', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
   zeigeProbe();
   eingabeSpeichern();
