@@ -129,6 +129,9 @@ constexpr unsigned HX711_TAKTE = 25;
 constexpr unsigned HX711_TAKT_US = 1;
 // So lange wird auf einen Messwert gewartet (ms). Der HX711 liefert 10 Werte/s (RATE auf GND).
 constexpr unsigned HX711_TIMEOUT_MS = 200;
+// So viele Werte nach einem Neustart des HX711 (nach einem unterbrochenen Auslesen) verwerfen: Sie sind noch nicht
+// eingeschwungen. Mehr als 2 nicht: Nach WAEGEZELLE_AUSFALL_MS (1 s) ohne Kraftwert bricht die Steuerung ab.
+constexpr unsigned HX711_VERWERFEN_NACH_NEUSTART = 1;
 
 // Kalibrierformel der Waegezelle:  F = -256.39 * (x - x0)
 //   x  = Brueckenspannung am HX711-Eingang in mV (wie sie das Programm "Motor und dehnmessstreifen/src/dms.cpp"

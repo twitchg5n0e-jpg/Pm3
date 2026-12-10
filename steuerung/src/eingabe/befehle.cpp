@@ -15,6 +15,7 @@
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
 #include "hardware/motor/motor.hpp"
+#include "messung/filter.hpp"
 #include "netzwerk/befehlsserver.hpp"
 
 namespace {
@@ -171,7 +172,15 @@ void setBefehl(std::istringstream& in) {
 // Befehl "optik <mm>": Linienabstand von der Kamera, kommt bei jedem Kamerabild
 void optikBefehl(std::istringstream& in) {
     double mm = 0;
-    if (in >> mm) { werte.optik = mm; werte.optikZeit = Uhr::now(); werte.optikDa = true; werte.motorBeiOptik = werte.motorWeg; }
+    // Median der letzten drei Kamerawerte: Ein einzelnes Bild mit verrutschter Linie (im Test 2 am 10.12.2026 bis 0.9 mm
+    // daneben) liess die Dehnung zurueckspringen und das Diagramm hin und her laufen.
+    static Median3<double> median;
+    if (in >> mm) {
+        werte.optik = median.neu(mm);
+        werte.optikZeit = Uhr::now();
+        werte.optikDa = true;
+        werte.motorBeiOptik = werte.motorWeg;
+    }
 }
 
 }  // namespace

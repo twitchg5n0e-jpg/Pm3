@@ -27,10 +27,14 @@ constexpr double HANDFAHRT_MAX_KRAFT_N = 5;       // Handfahrt haelt an, sobald 
 constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen halten: der Pi faehrt herunter
                                                   // (nur vor oder nach dem Test: BEREIT, ENDE, FEHLER)
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
+constexpr double TARA_MAX_STREUUNG_N = 0.5;       // Schwanken die Werte beim Nullen mehr (ohne Ausreisser), hat sich die
+                                                  // Probe bewegt: dann nicht nullen, sondern nochmals versuchen
 constexpr double EINSPANNEN_MAX_KRAFT_N = 0.5;    // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
                                                   // haben (Zug oder Druck). Sonst mit Up / Down entlasten
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
+constexpr int KRAFT_GUELTIG_MS = 250;             // ein Kraftwert ist so lange gueltig (HX711: alle 100 ms ein neuer).
+                                                  // Aelter: kein Messpunkt (sonst stuende ein alter Wert in der CSV)
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
 constexpr double UEBERLAST_N = 1000;              // mehr Kraft -> Fehler
 constexpr double E_MODUL_BIS_PROZENT = 0.25;      // bis zu dieser Dehnung wird mit der E-Modul-Geschwindigkeit gefahren

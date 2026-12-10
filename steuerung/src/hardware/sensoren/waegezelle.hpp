@@ -9,6 +9,8 @@
 #include <deque>
 #include <optional>
 
+#include "messung/filter.hpp"
+
 class Waegezelle {
 public:
     Waegezelle();
@@ -20,10 +22,11 @@ public:
     // Auch std::nullopt, wenn das Auslesen unterbrochen wurde und der Wert unzuverlaessig ist.
     std::optional<int32_t> rohwertLesen();
 
-    // Rohwert lesen, Nullpunkt abziehen, mitteln und in Newton umrechnen.
+    // Rohwert lesen, Ausreisser entfernen (Median der letzten drei Rohwerte), Nullpunkt abziehen, mitteln und in
+    // Newton umrechnen.
     std::optional<double> kraftLesen();
 
-    // Mittelwert aus `anzahl` gueltigen Rohwerten (ohne Nullpunkt/Faktor). std::nullopt bei Fehler.
+    // Mittelwert ohne Ausreisser aus `anzahl` gueltigen Rohwerten (ohne Nullpunkt/Faktor). std::nullopt bei Fehler.
     std::optional<double> rohwertMittel(unsigned anzahl);
 
     // Aktuellen Rohwert als Nullpunkt (Tara) uebernehmen, Mittel aus `anzahl` Messungen.
@@ -44,8 +47,9 @@ public:
     void schlafen();
     void aufwachen();
 
-    // true = der letzte Rohwert war der groesste oder kleinste Wert des ADC: Die wahre Kraft liegt ausserhalb des
-    // Messbereichs und kann viel groesser sein, als der umgerechnete Wert zeigt (Ueberlast).
+    // true = der Rohwert (Median, siehe kraftLesen()) ist der groesste oder kleinste Wert des ADC: Die wahre Kraft liegt
+    // ausserhalb des Messbereichs und kann viel groesser sein, als der umgerechnete Wert zeigt (Ueberlast). Ein
+    // einzelner gestoerter Wert am Anschlag loest so keine Ueberlast aus.
     bool uebersteuert() const { return uebersteuert_; }
 
 private:
@@ -53,4 +57,6 @@ private:
     int32_t nullpunkt_ = 0;       // Rohwert ohne Last (Tara)
     double faktor_;               // N pro Rohwert-Einheit
     std::deque<double> verlauf_;  // letzte Messwerte fuer den gleitenden Mittelwert
+    Median3<int32_t> median_;     // letzte drei Rohwerte (bleibt beim Neustart des HX711 erhalten)
+    unsigned verwerfen_ = 0;      // so viele Werte nach einem Neustart des HX711 noch verwerfen
 };

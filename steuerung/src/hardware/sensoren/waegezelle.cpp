@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <vector>
 
 #include "hardware/gpio/gpio.hpp"
 #include "hardware/pins.hpp"
@@ -45,8 +46,12 @@ std::optional<int32_t> Waegezelle::rohwertLesen() {
         gpio::warteUs(pins::HX711_TAKT_US);
     }
 
-    // Groesster bzw. kleinster Wert des ADC: Die Kraft liegt ausserhalb des Messbereichs (siehe uebersteuert())
-    uebersteuert_ = wert == 0x7FFFFFu || wert == 0x800000u;
+    // Nach einem Neustart (schlafen/aufwachen) braucht der HX711 einige Wandlungen, bis die Werte stimmen
+    // (Datenblatt: Settling Time 400 ms bei 10 Werten/s). Diese Werte gelten nicht.
+    if (verwerfen_ > 0) {
+        --verwerfen_;
+        return std::nullopt;
+    }
 
     // 24-Bit-Zweierkomplement auf 32 Bit erweitern.
     if (wert & 0x800000u) wert |= 0xFF000000u;
@@ -54,10 +59,14 @@ std::optional<int32_t> Waegezelle::rohwertLesen() {
 }
 
 std::optional<double> Waegezelle::kraftLesen() {
-    const auto roh = rohwertLesen();
-    if (!roh) return std::nullopt;
+    const auto einzeln = rohwertLesen();
+    if (!einzeln) return std::nullopt;
+    // Einzelne gestoerte Werte (z. B. Linux unterbricht das Auslesen, ohne dass es auffaellt) entfernt der Median
+    const int32_t roh = median_.neu(*einzeln);
+    // Groesster bzw. kleinster Wert des ADC: Die Kraft liegt ausserhalb des Messbereichs (siehe uebersteuert())
+    uebersteuert_ = roh == 0x7FFFFF || roh == -0x800000;
 
-    verlauf_.push_back((*roh - nullpunkt_) * faktor_);
+    verlauf_.push_back((roh - nullpunkt_) * faktor_);
     while (verlauf_.size() > pins::WAEGEZELLE_MITTELWERT) verlauf_.pop_front();
 
     double summe = 0;
@@ -69,16 +78,15 @@ std::optional<double> Waegezelle::rohwertMittel(unsigned anzahl) {
     if (anzahl == 0) return std::nullopt;
     // Einzelne verworfene Messungen (Unterbrechung durch Linux) sind normal: doppelt so viele
     // Versuche erlauben, erst dann aufgeben.
-    int64_t summe = 0;
-    unsigned gueltig = 0;
-    for (unsigned versuch = 0; versuch < 2 * anzahl && gueltig < anzahl; ++versuch) {
+    // Mittel ohne Ausreisser (robusterMittelwert): Ein einzelner gestoerter Wert verschiebt sonst den Nullpunkt.
+    std::vector<double> werte;
+    for (unsigned versuch = 0; versuch < 2 * anzahl + pins::HX711_VERWERFEN_NACH_NEUSTART && werte.size() < anzahl;
+         ++versuch) {
         const auto roh = rohwertLesen();
-        if (!roh) continue;
-        summe += *roh;
-        ++gueltig;
+        if (roh) werte.push_back(*roh);
     }
-    if (gueltig < anzahl) return std::nullopt;
-    return static_cast<double>(summe) / anzahl;
+    if (werte.size() < anzahl) return std::nullopt;
+    return robusterMittelwert(werte);
 }
 
 bool Waegezelle::tarieren(unsigned anzahl) {
@@ -108,4 +116,5 @@ void Waegezelle::schlafen() {
 void Waegezelle::aufwachen() {
     gpio::schreiben(pins::PIN_HX711_SCK, false);
     verlauf_.clear();
+    verwerfen_ = pins::HX711_VERWERFEN_NACH_NEUSTART;
 }

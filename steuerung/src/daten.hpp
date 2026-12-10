@@ -50,7 +50,7 @@ struct Eingabe {
     bool nameOk = false, probeOk = false, materialOk = false, maxWegOk = false;
     bool obenGenullt = false; // Probe oben eingespannt und Kraft genullt (Gewicht der Probe abgezogen)
     int taraRest = 0;         // Nullen laeuft: so viele Kraftwerte fehlen noch, 0 = laeuft nicht
-    double taraSumme = 0;     // Summe der Kraftwerte beim Nullen
+    std::vector<double> taraWerte;  // Kraftwerte beim Nullen
     bool bestaetigt = false;  // Probe ist gut zu sehen
     bool marker = false;      // Kamera sieht die 4 Marker
     bool linien = false;      // Linienpaar ist auf dem Handy bestaetigt und wird verfolgt (sonst kein Weg)
@@ -83,6 +83,12 @@ struct Messwerte {
     // erst, wenn beide Werte sie zeigen: Ein einzelner gestoerter Wert der Waegezelle soll keinen Test beenden.
     double kleinereKraft() const { return std::min(kraftRoh, kraftVorher) - kraftNull; }
     double groessereKraft() const { return std::max(kraftRoh, kraftVorher) - kraftNull; }
+
+    // Ist der letzte Kraftwert noch frisch? Nach einem unterbrochenen Auslesen startet der HX711 neu und liefert
+    // bis zu 0.5 s keinen Wert: Ein Messpunkt in dieser Zeit haette nur den alten Kraftwert.
+    bool kraftAktuell() const {
+        return Uhr::now() - kraftZeit < std::chrono::milliseconds(einstellung::KRAFT_GUELTIG_MS);
+    }
 
     // Ist der letzte Kamerawert noch frisch? (sonst: Kamera verdeckt, Marker oder Linien nicht gefunden)
     bool optikAktuell() const {

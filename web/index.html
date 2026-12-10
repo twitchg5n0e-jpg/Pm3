@@ -324,6 +324,53 @@ function neueMessung() {
   $('ergebnis').textContent = '';
   $('aufnahmeInfo').textContent = '';
   zeichne();
+  testSpeichern(true);
+}
+
+// =====================================================================
+// Neu laden der Seite (oder Safari wirft sie aus dem Speicher): Eingaben und laufenden Test im Browser merken,
+// sonst stuende nach dem Laden wieder die leere Eingabe da (und "Unten eingespannt" ginge erst nach neuem Ausfüllen)
+// =====================================================================
+const SPEICHER_EINGABE = 'pruefstand.eingabe', SPEICHER_TEST = 'pruefstand.test';
+const EINGABE_FELDER = ['testname', 'material', 'laenge', 'breite', 'dicke', 'farbe', 'stoppDehnung'];
+function eingabeSpeichern() {
+  if (NUR_ANSICHT) return;
+  try {
+    localStorage.setItem(SPEICHER_EINGABE, JSON.stringify(Object.fromEntries(EINGABE_FELDER.map(id => [id, $(id).value]))));
+  } catch { /* privater Modus: dann eben ohne */ }
+}
+function eingabeLaden() {
+  try {
+    const e = JSON.parse(localStorage.getItem(SPEICHER_EINGABE) || '{}');
+    EINGABE_FELDER.forEach(id => { if (typeof e[id] === 'string') $(id).value = e[id]; });
+  } catch { }
+}
+// Messpunkte, Kennwerte und Zustand des Tests. Während des Tests höchstens alle 2 s (jetzt = true: sofort)
+let testGespeichert = 0;
+function testSpeichern(jetzt) {
+  if (NUR_ANSICHT || DEMO || (!jetzt && Date.now() - testGespeichert < 2000)) return;
+  testGespeichert = Date.now();
+  try {
+    localStorage.setItem(SPEICHER_TEST, JSON.stringify({
+      zustand: zustand === 'getrennt' ? zustandVorTrennung : zustand,
+      messwerte, max, kennwerte, csvName, testStart, ergebnis: $('ergebnis').textContent }));
+  } catch { }
+}
+// Beim Neuladen oder Wegwechseln sofort, damit die Punkte der letzten 2 s nicht fehlen
+window.addEventListener('pagehide', () => testSpeichern(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) testSpeichern(true); });
+function testLaden() {
+  if (NUR_ANSICHT || DEMO) return;
+  try {
+    const t = JSON.parse(localStorage.getItem(SPEICHER_TEST) || 'null');
+    // Ein Test von vor Stunden gehört sicher nicht mehr zum Zustand der Steuerung
+    if (!t || !Array.isArray(t.messwerte) || Date.now() - (t.testStart || 0) > 12 * 3600e3) return;
+    ({ messwerte, max, kennwerte, csvName, testStart } = t);
+    $('ergebnis').textContent = t.ergebnis || '';
+    // Wie nach einem kurzen Verbindungsabbruch: meldet C++ denselben Zustand (z. B. PRUEFUNG oder ENDE), bleiben
+    // die Punkte im Diagramm. Ein neuer Test hat eine andere CSV (siehe verbindeSteuerung).
+    zustandVorTrennung = t.zustand || '';
+  } catch { }
 }
 
 // Ein neuer Messwert von der Steuerung (Kraft in N, Weg in mm, Dehnung in %).
@@ -352,6 +399,7 @@ function messwert(kraftN, wegMm, messpunkt, dehnungProzent) {
   max.spannung = Math.max(max.spannung, aktuell.spannung);
   messwerte.push(aktuell);
   zeichne();
+  testSpeichern(false);
 }
 
 // =====================================================================
@@ -485,6 +533,7 @@ function zeigeStatus(s) {
         `Max. Dehnung ${max.dehnung.toFixed(2)} % · Max. Spannung ${max.spannung.toFixed(2)} MPa`;
     }
     if (alt === 'getrennt') log('Verbunden mit der Steuerung');
+    if (zustand !== 'getrennt') testSpeichern(true);
   }
   // Messpunkt des Tests = Messwert im Zustand PRUEFUNG. Die Nachricht, die erst nach PRUEFUNG
   // umschaltet, ist noch keiner (C++ schreibt sie auch nicht in die CSV), ebenso wenig die Werte
@@ -526,9 +575,12 @@ function verbindeSteuerung() {
     let d; try { d = JSON.parse(e.data); } catch { log(e.data); return; }
     if (d.ereignis) log(d.ereignis);
     if (d.ereignis && d.ereignis.startsWith('Kraft genullt')) $('einspannInfo').textContent = d.ereignis;
+    // Andere CSV als die gemerkte: ein neuer Test (die gemerkten Punkte nach dem Neuladen gehören zum alten)
+    if (d.csv && csvName && d.csv !== csvName) { neueMessung(); if (zustandVorTrennung === 'PRUEFUNG') zustandVorTrennung = ''; }
     if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
     if (d.csv) csvName = d.csv;
     if (d.kennwerte) { kennwerte = d.kennwerte; if (ansicht === 'ende') zeigeKennwerte(); }
+    if (d.csv || d.ergebnis || d.kennwerte) testSpeichern(true);
     // Hinweis der Steuerung (z. B. warum ein Befehl abgelehnt wurde): dort anzeigen, wo man gerade ist.
     // Ein leerer Hinweis loescht ihn wieder (z. B. Kamera liefert wieder Werte).
     if ('hinweis' in d) {
@@ -879,12 +931,14 @@ $('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
 ['laenge', 'breite', 'dicke', 'stoppDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
   zeigeProbe();
+  eingabeSpeichern();
 }));
 $('farbeWahl').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('farbe').value = b.dataset.farbe;
   $('farbeWahl').classList.remove('fehlt');
   zeigeFarbe();
   zeigeProbe();
+  eingabeSpeichern();
 });
 
 // =====================================================================
@@ -920,6 +974,8 @@ function demoBefehl(text) {
 // =====================================================================
 // Start der Seite
 // =====================================================================
+if (!NUR_ANSICHT) eingabeLaden();
+testLaden();
 zeigeProbe();
 zeigeFarbe();
 zeigeStatus({ zustand: 'getrennt' });

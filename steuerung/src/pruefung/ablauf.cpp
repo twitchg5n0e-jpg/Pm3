@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <ctime>
 #include <sstream>
+#include <vector>
+#include <algorithm>
 
 #include "ausgabe/meldungen.hpp"
 #include "daten.hpp"
@@ -16,6 +18,7 @@
 #include "hardware/sensoren/endschalter.hpp"
 #include "messung/auswertung.hpp"
 #include "messung/csv.hpp"
+#include "messung/filter.hpp"
 
 namespace {
 
@@ -134,7 +137,9 @@ std::string messen() {
     // Ist der Kamerawert zu alt, kommt der Weg aus dem Motor (werte.weg()). Geht auch das nicht, ist der Weg
     // unbekannt: dann keinen Punkt speichern (sonst stuende in der CSV ein senkrechter Strich: Weg fest, Kraft
     // steigt). Nach KAMERA_AUSFALL_ABBRUCH_MS bricht kameraZuLangeWeg() den Test ab.
-    if (grund.empty() && messtaktFaellig() && (werte.optikAktuell() || werte.wegVomMotor())) {
+    // Genauso ohne frischen Kraftwert (HX711 startet nach einer Stoerung neu, bis 0.5 s ohne Wert): sonst stuende der
+    // alte Wert mehrmals in der CSV.
+    if (grund.empty() && messtaktFaellig() && werte.kraftAktuell() && (werte.optikAktuell() || werte.wegVomMotor())) {
         const Messpunkt p = auswertung::messpunktAufnehmen();
         csv::punktSchreiben(p);
         geschwindigkeitUmschalten(p);
@@ -152,11 +157,24 @@ std::optional<ablauf::Ende> fehler(const std::string& grund) { return ablauf::En
 namespace ablauf {
 
 // Nullen nach "oben": jeden neuen Kraftwert zaehlen, nach TARA_WERTE Werten den Mittelwert als Null nehmen
+// (Mittel ohne Ausreisser). Schwanken die Werte zu stark, hat sich die Probe noch bewegt (pendelt, wurde
+// beruehrt): dann nicht nullen, sonst steckt der Fehler in jedem Messwert.
 static void taraWert() {
     if (eingabe.taraRest <= 0) return;
-    eingabe.taraSumme += werte.kraftRoh;
+    eingabe.taraWerte.push_back(werte.kraftRoh);
     if (--eingabe.taraRest > 0) return;
-    const double gewicht = eingabe.taraSumme / einstellung::TARA_WERTE;
+    std::vector<double> sortiert = eingabe.taraWerte;
+    std::sort(sortiert.begin(), sortiert.end());
+    const std::size_t viertel = sortiert.size() / 4;   // Ausreisser oben und unten nicht mitzaehlen
+    const double streuung = sortiert[sortiert.size() - 1 - viertel] - sortiert[viertel];
+    if (streuung > einstellung::TARA_MAX_STREUUNG_N) {
+        char text[160];
+        std::snprintf(text, sizeof text, "Kraft schwankt beim Nullen um %.2f N: Probe ruhig haengen lassen, nicht "
+                      "beruehren und nochmals \"Oben eingespannt\" druecken", streuung);
+        meldungen::hinweis(text);
+        return;   // obenGenullt bleibt false
+    }
+    const double gewicht = robusterMittelwert(eingabe.taraWerte);
     werte.kraftNull = gewicht;
     eingabe.obenGenullt = true;
     char text[140];
@@ -308,7 +326,7 @@ void einspannenBeginnen() {
 
 void obenEingespannt() {
     eingabe.obenGenullt = false;
-    eingabe.taraSumme = 0;
+    eingabe.taraWerte.clear();
     eingabe.taraRest = einstellung::TARA_WERTE;
     meldungen::ereignis("Kraft wird genullt, Probe nicht beruehren ...");
 }
