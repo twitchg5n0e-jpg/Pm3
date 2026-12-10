@@ -151,7 +151,7 @@ Fehler (Überlast, Not-Halt, Motortreiber, Wägezelle weg) -> FEHLER -> quittier
 | Handy | Befehl an C++ | Zustand |
 | --- | --- | --- |
 | Daten eingeben, Probe **oben** einspannen, «Oben eingespannt – Kraft nullen» | `set …`, `weiter`, `oben` | BEREIT → EINSPANNEN |
-| (Kraft wird genullt: Mittel über 1 s, das Gewicht der hängenden Probe fällt weg. Erst jetzt fahren die Taster Up / Down) | – | EINSPANNEN |
+| (Kraft wird genullt: Mittel über 1 s, das Gewicht der hängenden Probe fällt weg) | – | EINSPANNEN |
 | Mit Up / Down an die Probe fahren, **unten** einspannen ohne zu ziehen, «Unten eingespannt – Kamera-Ansicht» | `eingespannt` (nur wenn die Kraft höchstens 0.5 N ist) | EINSPANNEN → KAMERA |
 | Warten, bis das Linienpaar gefunden ist, im Vorschaubild prüfen | – | KAMERA |
 | «Probe gut sichtbar» (erst aktiv, wenn ein Paar gefunden ist) | Python übernimmt das Paar, dann `bestaetigen` | KAMERA |

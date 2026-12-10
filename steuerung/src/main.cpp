@@ -16,8 +16,8 @@
 //
 // Bedienelemente am Pruefstand (hardware/bedienung, Pins in PINMAP.md):
 //   Taster Start        startet den Test, genau wie der Knopf "Test starten" auf dem Handy (Befehl "start")
-//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt: erst wenn die Probe oben eingespannt und genullt
-//                       ist (EINSPANNEN), und nach dem Test (ENDE) zum Entlasten
+//   Taster Up / Down    Klemme von Hand fahren, solange gedrueckt: immer, ausser waehrend des Tests und bei einem
+//                       Fehler. Haelt bei 5 N an
 //   LEDs                gruen = bereit, gelb = Test laeuft, rot = Fehler oder Not-Aus,
 //                       blau = Kamera sieht die Probe (gruen + blau: Start startet den Test)
 //   Not-Aus             gedrueckt -> FEHLER, quittieren geht erst, wenn er wieder entriegelt ist (falls am GPIO)

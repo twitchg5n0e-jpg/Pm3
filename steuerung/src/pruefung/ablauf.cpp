@@ -217,10 +217,15 @@ void ledsSetzen() {
 
 void herunterfahrenPruefen() {
     static bool gehalten = false, ausgeloest = false;
+    static bool loslassen = false;  // nach einem Fehlschlag: erst wieder, wenn Up + Down losgelassen wurden
     static Uhr::time_point seit;
     // Nur vor dem Test (BEREIT) oder danach (ENDE, FEHLER). Nicht beim Einspannen, in der Kamera-Ansicht und im Test
     const bool erlaubt = zustand == Zustand::BEREIT || zustand == Zustand::ENDE || zustand == Zustand::FEHLER;
     if (ausgeloest) return;
+    if (loslassen) {
+        if (!bedienung::upUndDown()) loslassen = false;
+        return;
+    }
     if (!erlaubt || !bedienung::upUndDown()) {
         if (gehalten) meldungen::ereignis("Herunterfahren abgebrochen (Up + Down losgelassen)");
         gehalten = herunterfahrenAnzeige = false;
@@ -240,8 +245,9 @@ void herunterfahrenPruefen() {
     motor::stop();
     meldungen::ereignis("Pi wird heruntergefahren. Strom erst abschalten, wenn die gruene LED am Pi aus ist");
     if (!gpio::piHerunterfahren()) {
-        meldungen::hinweis("Herunterfahren nicht erlaubt: sudo verlangt ein Passwort (siehe README)");
+        meldungen::hinweis("Herunterfahren nicht erlaubt: sudo verlangt ein Passwort (siehe PLATZHALTER.md)");
         ausgeloest = gehalten = herunterfahrenAnzeige = false;
+        loslassen = true;
     }
 }
 
@@ -269,9 +275,10 @@ void endschalterMelden() {
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
     static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
-    // Erst wenn die Probe oben eingespannt und genullt ist (vorher haengt nichts, was man fahren muesste), und nach
-    // dem Test zum Entlasten. Nicht in KAMERA: dort ist alles eingespannt und ausgerichtet.
-    const bool erlaubt = (zustand == Zustand::EINSPANNEN && eingabe.obenGenullt) || zustand == Zustand::ENDE;
+    // Immer, ausser waehrend des Tests (dort faehrt der Test selbst) und bei einem Fehler (Waegezelle weg oder Treiber
+    // meldet FAULT: dann wuerde die Kraftgrenze nicht sicher greifen)
+    const bool imTest = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
+    const bool erlaubt = !imTest && zustand != Zustand::FEHLER;
     char wunsch = erlaubt ? bedienung::handfahrt() : 0;
     const bool zuVielKraft = (wunsch == 'r' && werte.kraft() >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
                              (wunsch == 'l' && werte.kraft() <= -einstellung::HANDFAHRT_MAX_KRAFT_N);

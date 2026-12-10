@@ -20,8 +20,8 @@ std::optional<std::string> fehlerPruefen(const Befehl& befehl);
 // Bedienelemente am Pruefstand (hardware/bedienung), in jedem Durchlauf aufrufen:
 // LEDs passend zum Zustand schalten
 void ledsSetzen();
-// Taster Up / Down: Klemme von Hand fahren, solange gedrueckt. Erst wenn die Probe oben eingespannt und genullt
-// ist (EINSPANNEN), und nach dem Test (ENDE, zum Entlasten). Hoechstens HANDFAHRT_MAX_KRAFT_N.
+// Taster Up / Down: Klemme von Hand fahren, solange gedrueckt. In jedem Zustand ausser waehrend des Tests und bei
+// einem Fehler. Hoechstens HANDFAHRT_MAX_KRAFT_N.
 void handfahrt();
 
 // Meldet (Terminal und Handy), wenn ein Endschalter betaetigt wird: einmal pro Druck
