@@ -41,7 +41,7 @@ constexpr int HX_DOUT = 23, HX_SCK = 24;      // HX711 (Dehnmessstreifen)
 constexpr int END_RECHTS = 20, END_LINKS = 21; // Endschalter oben / unten, interner Pull-up: betätigt = LOW
 
 // ---------------- Einstellungen ----------------
-constexpr int DIR_HOCH = 1;               // fährt der Motor falsch herum? -> 0
+constexpr int DIR_HOCH = 0;               // fährt der Motor falsch herum? -> umdrehen (10.12.2026: 0, wie DIR_RECHTS)
 constexpr double TAKT_S   = 2.0;          // Sekunden pro Richtung (rechts / links)
 
 constexpr double PERIODE_START_US = 2000; // µs pro Schritt beim Anfahren

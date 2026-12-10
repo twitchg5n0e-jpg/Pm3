@@ -46,8 +46,9 @@ constexpr unsigned PIN_SPI_SDI  = 6;   // DI: Daten Pi -> Treiber
 constexpr unsigned PIN_SPI_SDO  = 13;  // DO: Daten Treiber -> Pi
 constexpr unsigned PIN_SPI_SCS  = 26;  // CS: Chip Select, aktiv LOW
 
-// Pegel an DIR fuer "rechts". Dreht der Motor falsch herum -> false.
-constexpr bool DIR_RECHTS = true;
+// Pegel an DIR fuer "rechts" (= Up, nach oben, zum Endschalter oben). Dreht der Motor falsch herum -> umdrehen.
+// 10.12.2026 mit AMIS-30543 und neuem Motor: Up fuhr nach unten, darum false.
+constexpr bool DIR_RECHTS = false;
 
 // Weg der Klemme (Traverse) pro Schritt in mm. Daraus wird die Zuggeschwindigkeit (mm/min) in die
 // Schrittperiode umgerechnet. = Weg pro Motorumdrehung / (Vollschritte pro Umdrehung * Mikroschritte).
