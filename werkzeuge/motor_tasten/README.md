@@ -39,5 +39,5 @@ make clean  # Build löschen
 Einstellungen (Richtung, Geschwindigkeit, SPI, Dehnmessstreifen) stehen oben in `src/motor_tasten.cpp`.
 
 **Achtung:** Die Pins sind dort noch einmal eingetragen. Sie müssen zu `steuerung/src/hardware/pins.hpp` passen
-(STEP 17, DIR 27, FAULT 22, SLP 4, SPI 5/6/13/26, HX711 23/24, Endschalter 25/16). Wird dort etwas geändert, auch hier ändern.
+(STEP 17, DIR 27, FAULT 22, SLP 4, SPI 5/6/13/26, HX711 23/24, Endschalter 20/21). Wird dort etwas geändert, auch hier ändern.
 Das Programm nicht gleichzeitig mit `./start.sh` laufen lassen: beide steuern dieselben Pins.

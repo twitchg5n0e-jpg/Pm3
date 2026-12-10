@@ -292,11 +292,6 @@ void handfahrt() {
     faehrt = wunsch;
 }
 
-bool klemmenPositionieren() {
-    // TODO: Motor fahren, bis der Abstand der Klemmen stimmt
-    return true;
-}
-
 void einspannenBeginnen() {
     eingabe.obenGenullt = false;
     eingabe.taraRest = 0;
@@ -309,8 +304,7 @@ void obenEingespannt() {
     meldungen::ereignis("Kraft wird genullt, Probe nicht beruehren ...");
 }
 
-bool einspannenFertig(bool klemmenAmZiel) {
-    if (!klemmenAmZiel) return meldungen::hinweis("Klemmen fahren noch"), false;
+bool einspannenFertig() {
     if (eingabe.taraRest > 0) return meldungen::hinweis("Kraft wird noch genullt"), false;
     if (!eingabe.obenGenullt) return meldungen::hinweis("Zuerst oben einspannen und Kraft nullen"), false;
     // Das Einspannen unten darf keine Kraft aufbauen: sonst fehlt sie in jedem Messwert bzw. der Vorlauf faengt

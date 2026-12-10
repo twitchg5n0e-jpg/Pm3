@@ -2,7 +2,7 @@
 
 // GPIO fuer den Raspberry Pi 4 (BCM2711), direkt ueber /dev/gpiomem.
 // Keine Bibliothek noetig. Der Benutzer muss in der Gruppe "gpio" sein.
-// Pin-Nummern sind BCM-Nummern, siehe hardware/pins.hpp. Nur Pi 4 (nicht Pi 5)!
+// Pin-Nummern sind BCM-Nummern, siehe hardware/pins.hpp. Nur Raspberry Pi 4 (BCM2711).
 //
 // Beispiel:
 //   gpio::ausgang(17);          // Pin 17 als Ausgang, Startwert LOW

@@ -20,7 +20,7 @@
 // Starten:      make run | make tasten | make schritte N=10000      (Beenden mit Ctrl+C)
 //
 // Greift direkt über /dev/gpiomem auf die GPIO-Register des BCM2711 zu
-// -> keine Zusatzbibliothek nötig. Nur für Raspberry Pi 4 (nicht Pi 5)!
+// -> keine Zusatzbibliothek nötig. Nur für Raspberry Pi 4.
 // =============================================================================
 #include <chrono>
 #include <csignal>
@@ -37,7 +37,7 @@ constexpr int STEP = 17, DIR = 27, FAULT = 22;
 constexpr int SLP = 4;                        // DRV8434S SLP (Pi-Pin 7): HIGH = Treiber wach
 constexpr int TASTER_UP = 9, TASTER_DOWN = 11;
 constexpr int HX_DOUT = 23, HX_SCK = 24;      // HX711 (Dehnmessstreifen)
-constexpr int END_RECHTS = 25, END_LINKS = 16; // Endschalter nach GND, interner Pull-up: betätigt = LOW
+constexpr int END_RECHTS = 20, END_LINKS = 21; // Endschalter oben / unten, interner Pull-up: betätigt = LOW
 
 // ---------------- Einstellungen ----------------
 constexpr int DIR_HOCH = 1;               // fährt der Motor falsch herum? -> 0

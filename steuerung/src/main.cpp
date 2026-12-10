@@ -172,13 +172,11 @@ int main() {
                     }
                     break;
 
-                case Zustand::EINSPANNEN: {  // Klemmen fahren, Probe einspannen
-                    const bool amZiel = ablauf::klemmenPositionieren();
+                case Zustand::EINSPANNEN:  // Probe oben einspannen, Kraft nullen, mit Up / Down unten einspannen
                     if (befehl.ist("zurueck")) wechsle(Zustand::BEREIT);
                     else if (befehl.ist("oben")) ablauf::obenEingespannt();
-                    else if (befehl.ist("eingespannt") && ablauf::einspannenFertig(amZiel)) wechsle(Zustand::KAMERA);
+                    else if (befehl.ist("eingespannt") && ablauf::einspannenFertig()) wechsle(Zustand::KAMERA);
                     break;
-                }
 
                 case Zustand::KAMERA:  // Probe mit der Kamera ausrichten
                     if (befehl.ist("zurueck")) wechsle(Zustand::EINSPANNEN);

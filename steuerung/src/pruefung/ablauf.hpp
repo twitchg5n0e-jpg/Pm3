@@ -43,11 +43,9 @@ void einspannenBeginnen();
 // Befehl "oben": Kraft nullen. Laeuft ueber TARA_WERTE Kraftwerte (werteLesen() zaehlt mit), meldet sich am Ende.
 void obenEingespannt();
 
-// Klemmen auf die Laenge der Probe fahren. true = am Ziel. In jedem Durchlauf aufrufen.
-bool klemmenPositionieren();
-
 // Befehl "eingespannt": Darf es weiter zur Kamera gehen? Wenn nicht, wird gemeldet, warum.
-bool einspannenFertig(bool klemmenAmZiel);
+// Die Klemmen werden von Hand mit Up / Down an die Probe gefahren.
+bool einspannenFertig();
 
 // --- KAMERA ---
 
