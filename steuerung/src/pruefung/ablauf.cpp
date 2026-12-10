@@ -156,6 +156,8 @@ std::optional<ablauf::Ende> fehler(const std::string& grund) { return ablauf::En
 
 namespace ablauf {
 
+static int taraVersuch = 1;   // wievielter Versuch zu nullen (taraWert)
+
 // Nullen nach "oben": jeden neuen Kraftwert zaehlen, nach TARA_WERTE Werten den Mittelwert als Null nehmen
 // (Mittel ohne Ausreisser). Schwanken die Werte zu stark, hat sich die Probe noch bewegt (pendelt, wurde
 // beruehrt): dann nicht nullen, sonst steckt der Fehler in jedem Messwert.
@@ -167,12 +169,17 @@ static void taraWert() {
     std::sort(sortiert.begin(), sortiert.end());
     const std::size_t viertel = sortiert.size() / 4;   // Ausreisser oben und unten nicht mitzaehlen
     const double streuung = sortiert[sortiert.size() - 1 - viertel] - sortiert[viertel];
-    if (streuung > einstellung::TARA_MAX_STREUUNG_N) {
-        char text[160];
-        std::snprintf(text, sizeof text, "Kraft schwankt beim Nullen um %.2f N: Probe ruhig haengen lassen, nicht "
-                      "beruehren und \"Kraft nochmals nullen\" druecken", streuung);
-        meldungen::hinweis(text);
-        return;   // obenGenullt bleibt false
+    // Schwankt die Kraft, von selbst nochmals nullen (hoechstens TARA_VERSUCHE Mal, dann mit dem Mittel ohne
+    // Ausreisser weiter: ein zweiter Knopf zum Nullen ist so nicht noetig)
+    if (streuung > einstellung::TARA_MAX_STREUUNG_N && taraVersuch < einstellung::TARA_VERSUCHE) {
+        ++taraVersuch;
+        char text[140];
+        std::snprintf(text, sizeof text, "Kraft schwankt um %.2f N: Probe ruhig haengen lassen, es wird nochmals genullt",
+                      streuung);
+        meldungen::ereignis(text);
+        eingabe.taraWerte.clear();
+        eingabe.taraRest = einstellung::TARA_WERTE;
+        return;
     }
     const double gewicht = robusterMittelwert(eingabe.taraWerte);
     werte.kraftNull = gewicht;
@@ -293,10 +300,9 @@ void endschalterMelden() {
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
     static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
-    // Immer, ausser waehrend des Tests (dort faehrt der Test selbst) und bei einem Fehler (Waegezelle weg oder Treiber
-    // meldet FAULT: dann wuerde die Kraftgrenze nicht sicher greifen)
-    const bool imTest = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
-    const bool erlaubt = !imTest && zustand != Zustand::FEHLER;
+    // Nur beim Einspannen unten (Zustand EINSPANNEN: oben eingespannt und genullt, unten noch nicht), sonst nie
+    // (Wunsch 10.12.2026). Waehrend des Nullens auch nicht: die Probe soll dabei ruhig haengen.
+    const bool erlaubt = zustand == Zustand::EINSPANNEN && eingabe.taraRest <= 0;
     char wunsch = erlaubt ? bedienung::handfahrt() : 0;
     // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
     const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
@@ -328,6 +334,7 @@ void obenEingespannt() {
     eingabe.obenGenullt = false;
     eingabe.taraWerte.clear();
     eingabe.taraRest = einstellung::TARA_WERTE;
+    taraVersuch = 1;
     meldungen::ereignis("Kraft wird genullt, Probe nicht beruehren ...");
 }
 

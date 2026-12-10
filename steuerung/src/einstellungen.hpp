@@ -29,6 +29,7 @@ constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
 constexpr double TARA_MAX_STREUUNG_N = 1.0;       // Schwanken die Werte beim Nullen mehr (ohne Ausreisser), hat sich die
                                                   // Probe bewegt: dann nicht nullen, sondern nochmals versuchen
+constexpr int TARA_VERSUCHE = 3;                  // so oft wird hoechstens genullt, wenn die Kraft schwankt
 constexpr double EINSPANNEN_MAX_KRAFT_N = 3;      // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
                                                   // haben (Zug oder Druck). Sonst mit Up / Down entlasten. Frueher 0.5 N:
                                                   // beim Festziehen der Klemme entsteht leicht mehr (10.12.2026)

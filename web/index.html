@@ -188,10 +188,9 @@
   <h2>Probe unten einspannen</h2>
   <p class="hinweis" id="einspannInfo"></p>
   <p class="hinweis" style="margin-top:8px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
-    einspannen. Bis 3 N Zug oder Druck sind erlaubt (Handfahrt hält bei 15 N an). Kraft jetzt: <b id="einspannKraft">–</b> N</p>
+    einspannen. Up / Down gehen nur auf dieser Seite. Bis 3 N Zug oder Druck sind erlaubt (Handfahrt hält bei 15 N an). Kraft jetzt: <b id="einspannKraft">–</b> N</p>
   <button id="kameraAnsicht" style="width:100%; margin-top:8px">Unten eingespannt – Kamera-Ansicht</button>
   <p class="hinweis" id="einspannMeldung" style="color:var(--rot)"></p>
-  <button id="nochmalsNullen" style="width:100%; margin-top:8px">Kraft nochmals nullen (Probe unten noch lose)</button>
 </section>
 
 <!-- ===== Ansicht 3: Kamera (während des Tests klein neben «Stopp», siehe body.test im CSS) ===== -->
@@ -591,7 +590,6 @@ function zeigeStatus(s) {
   $('getrennt').hidden = zustand !== 'getrennt' || DEMO || !!NUR_ANSICHT;
   $('zurueckZurEingabe').disabled = zustand !== 'EINSPANNEN';
   $('obenEingespannt').disabled = zustand !== 'BEREIT';
-  $('nochmalsNullen').disabled = zustand !== 'EINSPANNEN';
   $('kameraAnsicht').disabled = zustand !== 'EINSPANNEN';   // erst nach "Oben eingespannt"
   // Beim Einspannen unten die Kraft zeigen: sie soll nahe 0 bleiben
   if (zustand === 'EINSPANNEN' && typeof s.kraft === 'number') $('einspannKraft').textContent = s.kraft.toFixed(2);
@@ -615,7 +613,7 @@ function verbindeSteuerung() {
   ws.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { log(e.data); return; }
     if (d.ereignis) log(d.ereignis);
-    if (d.ereignis && d.ereignis.startsWith('Kraft genullt')) $('einspannInfo').textContent = d.ereignis;
+    if (d.ereignis && /^Kraft (genullt|schwankt)/.test(d.ereignis)) $('einspannInfo').textContent = d.ereignis;
     // Andere CSV als die gemerkte: ein neuer Test (die gemerkten Punkte nach dem Neuladen gehören zum alten)
     if (d.csv && csvName && d.csv !== csvName) { neueMessung(); if (zustandVorTrennung === 'PRUEFUNG') zustandVorTrennung = ''; }
     if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
@@ -915,12 +913,6 @@ $('zurueckZurEingabe').onclick = () => befehl('zurueck');   // C++: EINSPANNEN -
 $('obenEingespannt').onclick = () => {
   if (!eingabeSenden()) return;
   if (zustand === 'BEREIT') befehl('weiter');
-  $('einspannMeldung').textContent = '';
-  $('einspannInfo').textContent = 'Kraft wird genullt, Probe nicht berühren ...';
-  befehl('oben');
-};
-// Nullen hat nicht geklappt (Kraft schwankte) oder Probe neu eingespannt: nochmals nullen
-$('nochmalsNullen').onclick = () => {
   $('einspannMeldung').textContent = '';
   $('einspannInfo').textContent = 'Kraft wird genullt, Probe nicht berühren ...';
   befehl('oben');

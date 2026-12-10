@@ -151,8 +151,8 @@ Fehler (Überlast, Not-Halt, Motortreiber, Wägezelle weg) -> FEHLER -> quittier
 | Handy | Befehl an C++ | Zustand |
 | --- | --- | --- |
 | Daten eingeben, Probe **oben** einspannen, «Oben eingespannt – Kraft nullen» | `set …`, `weiter`, `oben` | BEREIT → EINSPANNEN |
-| (Kraft wird genullt: Mittel über 1 s, das Gewicht der hängenden Probe fällt weg) | – | EINSPANNEN |
-| Mit Up / Down an die Probe fahren, **unten** einspannen ohne zu ziehen, «Unten eingespannt – Kamera-Ansicht» | `eingespannt` (nur wenn die Kraft höchstens 0.5 N ist) | EINSPANNEN → KAMERA |
+| (Kraft wird genullt: Mittel über 1 s ohne Ausreisser, das Gewicht der hängenden Probe fällt weg; schwankt sie um mehr als 1 N, von selbst bis 3 Mal) | – | EINSPANNEN |
+| Zweite Seite: mit Up / Down an die Probe fahren (Handfahrt geht **nur** in EINSPANNEN), **unten** einspannen, «Unten eingespannt – Kamera-Ansicht» | `eingespannt` (nur wenn die Kraft höchstens 3 N ist) | EINSPANNEN → KAMERA |
 | Warten, bis das Linienpaar gefunden ist, im Vorschaubild prüfen | – | KAMERA |
 | «Probe gut sichtbar» (erst aktiv, wenn ein Paar gefunden ist) | Python übernimmt das Paar, dann `bestaetigen` | KAMERA |
 | «Test starten» | `start` (nur mit allen 4 Markern und verfolgtem Linienpaar) | NULLEN → PRUEFUNG |
@@ -165,7 +165,7 @@ Fehler (Überlast, Not-Halt, Motortreiber, Wägezelle weg) -> FEHLER -> quittier
 Ablauf angelehnt an ISO 527.
 
 - **Nullen der Kraft**: nachdem die Probe oben eingespannt ist und unten noch lose hängt (Befehl `oben`). So fällt ihr
-  Gewicht weg, und eine Kraft aus dem Einspannen unten bleibt sichtbar: Ist sie grösser als 0.5 N, geht es nicht weiter,
+  Gewicht weg, und eine Kraft aus dem Einspannen unten bleibt sichtbar: Ist sie grösser als 3 N, geht es nicht weiter,
   bis mit Up / Down entlastet ist. Beim Start wird die Kraft nicht noch einmal genullt.
 - **Vorkraft** (`set vorkraft`, Handy: 1 N): Die Dehnung zählt erst ab der Vorkraft. Spiel in den Klemmen zählt so
   nicht als Dehnung.
