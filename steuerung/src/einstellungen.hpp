@@ -9,7 +9,8 @@
 
 namespace einstellung {
 
-constexpr char ZUG_RICHTUNG = 'r';                // Motor dreht beim Ziehen rechts ('r') oder links ('l')
+constexpr char ZUG_RICHTUNG = 'l';                // Motor dreht beim Ziehen rechts ('r' = Up) oder links ('l' = Down).
+                                                  // Die bewegliche Klemme ist unten: Ziehen = nach unten (10.12.2026)
 constexpr double MESSFREQUENZ_HZ = 10;            // so oft pro Sekunde wird gemessen (= Messrate des HX711,
                                                   // schneller gibt nur doppelte Kraftwerte)
 constexpr double MESSFREQUENZ_MAX_HZ = 50;        // hoechstens so oft

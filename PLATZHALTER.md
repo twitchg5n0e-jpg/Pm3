@@ -19,13 +19,13 @@ müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Kraft und F
 - **Jetzt:** `440` mm (ungefähr)
 - **Wofür:** Daraus rechnet das Handy den Fahrweg bis kurz vor den Endschalter (440 − 5 mm Reserve − Probenlänge)
   und die grösste Dehnung, die eingegeben werden kann.
-- **So bestimmen:** Bewegliche Klemme an den Endschalter in Zugrichtung fahren, Abstand zwischen den Klemmen messen.
+- **So bestimmen:** Bewegliche Klemme (unten) an den Endschalter in Zugrichtung (unten) fahren, Abstand zwischen den Klemmen messen.
 
 ## Am Prüfstand prüfen (Wert ist plausibel, aber nicht bestätigt)
 
 | Was | Wo | Jetzt | Prüfen |
 | --- | --- | --- | --- |
-| Drehrichtung | `pins.hpp` `DIR_RECHTS`, `einstellungen.hpp` `ZUG_RICHTUNG` | `true`, `'r'` | Fahren die Klemmen bei «Test starten» auseinander? Sonst `DIR_RECHTS` umdrehen. Der Endschalter oben (GPIO 20) muss in Zugrichtung liegen. |
+| Drehrichtung | `pins.hpp` `DIR_RECHTS`, `einstellungen.hpp` `ZUG_RICHTUNG` | `false`, `'l'` (10.12.2026: Up fährt nach oben, die bewegliche Klemme ist unten, Ziehen = nach unten) | Bestätigen: Up fährt nach oben, «Test starten» fährt die Klemmen auseinander. Der Endschalter unten (GPIO 21) liegt damit in Zugrichtung. |
 | Motorstrom | `pins.hpp` `MOTOR_STROM_MA` | 1000 mA (Stufe 955 mA) | Nicht über den Nennstrom des Motors. Motor/Treiber zu heiss → kleiner; Motor verliert Schritte → grösser. Ohne Kühlkörper höchstens ca. 1800 mA. |
 | Höchste Schrittrate | `pins.hpp` `SCHRITT_PERIODE_MIN_US` | 200 µs (= 84 mm/min) | Bei Schrittverlust grösser machen. |
 | Überlast | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Der HX711 selbst stösst mit dem jetzigen Faktor erst bei ca. 4300 N an. TPU braucht unter 100 N. |

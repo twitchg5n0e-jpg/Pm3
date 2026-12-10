@@ -280,8 +280,10 @@ void handfahrt() {
     const bool imTest = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
     const bool erlaubt = !imTest && zustand != Zustand::FEHLER;
     char wunsch = erlaubt ? bedienung::handfahrt() : 0;
-    const bool zuVielKraft = (wunsch == 'r' && werte.kraft() >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
-                             (wunsch == 'l' && werte.kraft() <= -einstellung::HANDFAHRT_MAX_KRAFT_N);
+    // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
+    const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
+    const bool zuVielKraft = wunsch && ((inZugrichtung && werte.kraft() >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
+                                        (!inZugrichtung && werte.kraft() <= -einstellung::HANDFAHRT_MAX_KRAFT_N));
     if (zuVielKraft && !gesperrt) {
         char text[100];
         std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraft(),
@@ -319,7 +321,9 @@ bool einspannenFertig() {
     if (std::fabs(werte.kraft()) > einstellung::EINSPANNEN_MAX_KRAFT_N) {
         char text[140];
         std::snprintf(text, sizeof text, "Probe hat nach dem Einspannen %.2f N (hoechstens %.1f N): mit %s entlasten",
-                      werte.kraft(), einstellung::EINSPANNEN_MAX_KRAFT_N, werte.kraft() > 0 ? "Down" : "Up");
+                      werte.kraft(), einstellung::EINSPANNEN_MAX_KRAFT_N,
+                      // Zug (Kraft > 0) gegen die Zugrichtung entlasten, Druck in Zugrichtung
+                      (werte.kraft() > 0) == (einstellung::ZUG_RICHTUNG == 'r') ? "Down" : "Up");
         return meldungen::hinweis(text), false;
     }
     if (!eingabe.ungueltig.empty()) return meldungen::hinweis(eingabe.ungueltigText), false;
