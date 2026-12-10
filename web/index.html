@@ -265,9 +265,8 @@ const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne P
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
 const STOPP_DEHNUNG_PROZENT = 10;          // Test hoert nach so viel Motorweg auf, in % der Probenlaenge (PLA reisst vorher)
-const PRUEFGESCHWINDIGKEIT = 5;            // mm/min, wenn auf dem Handy nichts eingegeben ist (früher fest 50: Test 2
-                                           // dauerte so nur 8.5 s und hatte 86 Punkte; langsamer = mehr Punkte, die
-                                           // Wägezelle liefert 10 Werte/s)
+const PRUEFGESCHWINDIGKEIT = 10;           // mm/min, fest (10.12.2026: fuer den E-Modul reicht das, 150-mm-Probe
+                                           // bis 10 % Motorweg in 1.5 min, ca. 900 Punkte; Waegezelle 10 Werte/s)
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
 // Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
 const KLEMMEN_ABSTAND_MAX_MM = 440;
