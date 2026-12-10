@@ -145,7 +145,7 @@
   <h1>Prüfstand</h1>
   <span id="zustand" class="chip">getrennt</span>
 </header>
-<div class="schritte" id="schritte"><span></span><span></span><span></span><span></span></div>
+<div class="schritte" id="schritte"><span></span><span></span><span></span><span></span><span></span></div>
 
 <section class="karte" id="getrennt" hidden>
   <p><b>Keine Verbindung zum Prüfstand.</b></p>
@@ -186,16 +186,22 @@
     Der Stopp zählt die Motorschritte; die genaue Dehnung misst die Kamera am Abstand der zwei Linien
     (Messlänge L0 bei Vorkraft). Spiel in den Klemmen und Dehnung ausserhalb der Linien gehören zum Motorweg,
     darum zeigt die Kamera beim Stopp etwas weniger Dehnung.</p>
-  <p class="hinweis" style="margin-top:14px"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.</p>
-  <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
-  <p class="hinweis" style="margin-top:14px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
-    einspannen, ohne zu ziehen. Kraft jetzt: <b id="einspannKraft">–</b> N</p>
-  <p class="hinweis" id="einspannInfo"></p>
-  <button id="kameraAnsicht" style="width:100%; margin-top:8px">Unten eingespannt – Kamera-Ansicht</button>
   <p class="hinweis" id="meldung" style="color:var(--rot)"></p>
 </section>
 
-<!-- ===== Ansicht 2: Kamera (während des Tests klein neben «Stopp», siehe body.test im CSS) ===== -->
+<!-- ===== Ansicht 2: Probe einspannen (Zustand EINSPANNEN) ===== -->
+<section class="karte" data-ansicht="einspannen">
+  <h2>Probe einspannen</h2>
+  <p class="hinweis"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.</p>
+  <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
+  <p class="hinweis" style="margin-top:14px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
+    einspannen. Bis 3 N Zug oder Druck sind erlaubt (Handfahrt hält bei 15 N an). Kraft jetzt: <b id="einspannKraft">–</b> N</p>
+  <p class="hinweis" id="einspannInfo"></p>
+  <button id="kameraAnsicht" style="width:100%; margin-top:8px">Unten eingespannt – Kamera-Ansicht</button>
+  <p class="hinweis" id="einspannMeldung" style="color:var(--rot)"></p>
+</section>
+
+<!-- ===== Ansicht 3: Kamera (während des Tests klein neben «Stopp», siehe body.test im CSS) ===== -->
 <section class="karte" id="kameraKarte" data-ansicht="kamera messung">
   <h2>Kamera</h2>
   <!-- Live-Bild und gefundene Linien nebeneinander: alles ohne Scrollen sichtbar, das Handy bleibt ruhig -->
@@ -218,7 +224,7 @@
   </div>
 </section>
 
-<!-- ===== Ansicht 3: Test läuft ===== -->
+<!-- ===== Ansicht 4: Test läuft ===== -->
 <section class="karte" data-ansicht="messung">
   <h2 id="laufName">Messung (aktuell)</h2>
   <p class="hinweis aufnahme" id="aufnahmeInfo"></p>
@@ -230,7 +236,7 @@
   </div>
 </section>
 
-<!-- ===== Ansicht 4: Ende ===== -->
+<!-- ===== Ansicht 5: Ende ===== -->
 <section class="karte" data-ansicht="ende">
   <h2 id="endeTitel">Ergebnis</h2>
   <div class="werte">
@@ -250,7 +256,9 @@
 </section>
 
 <nav class="leiste">
-  <button id="zurueckEingabe" data-ansicht="kamera">◀ Eingabe</button>
+  <button id="weiterEinspannen" data-ansicht="eingabe">Weiter – Probe einspannen</button>
+  <button id="zurueckZurEingabe" data-ansicht="einspannen">◀ Eingabe</button>
+  <button id="zurueckEingabe" data-ansicht="kamera">◀ Einspannen</button>
   <button id="bestaetigen" data-ansicht="kamera">Probe gut sichtbar</button>
   <button id="pruefStart" data-ansicht="kamera">Test starten</button>
   <button id="pruefStopp" data-ansicht="messung">Stopp</button>
@@ -488,13 +496,14 @@ window.addEventListener('resize', zeichne);
 // =====================================================================
 // Ansichten: eingabe -> kamera -> messung -> ende
 // =====================================================================
-const ANSICHTEN = ['eingabe', 'kamera', 'messung', 'ende'];
+const ANSICHTEN = ['eingabe', 'einspannen', 'kamera', 'messung', 'ende'];
 let zustand = 'getrennt';   // letzter Zustand, den C++ gemeldet hat
 let zustandVorTrennung = '';   // Zustand vor dem letzten Verbindungsabbruch
 let ansicht = '';           // was gerade angezeigt wird: 'eingabe', 'kamera', 'messung' oder 'ende'
 
 // Die Ansicht folgt nur dem Zustand der C++-Zustandsmaschine (die Seite wechselt nie von selbst):
-//   BEREIT, EINSPANNEN              -> eingabe
+//   BEREIT                          -> eingabe
+//   EINSPANNEN                      -> einspannen
 //   KAMERA                          -> kamera
 //   NULLEN, PRUEFUNG                -> messung
 //   AUSWERTEN, ENDE, FEHLER         -> ende
@@ -503,10 +512,11 @@ function ansichtFuer(z) {
   // Verbindung zur Steuerung kurz weg: in der Ansicht bleiben. Sonst wäre das Video ausgeblendet, es gingen keine
   // Bilder mehr an den Pi und der Test liefe ohne Wegmessung weiter (oder bräche ab).
   if (z === 'getrennt' && ansicht) return ansicht;
+  if (z === 'EINSPANNEN') return 'einspannen';
   if (z === 'KAMERA') return 'kamera';
   if (z === 'NULLEN' || z === 'PRUEFUNG') return 'messung';
   if (z === 'AUSWERTEN' || z === 'ENDE' || z === 'FEHLER') return 'ende';
-  return 'eingabe';   // getrennt, BEREIT, EINSPANNEN
+  return 'eingabe';   // getrennt, BEREIT
 }
 
 // Passende Karten und Knöpfe einblenden (alles mit data-ansicht), Rest ausblenden
@@ -588,7 +598,9 @@ function zeigeStatus(s) {
   zeigeAnsicht();
   // Knöpfe nur freigeben, wenn C++ den Befehl im aktuellen Zustand auch annimmt
   $('getrennt').hidden = zustand !== 'getrennt' || DEMO || !!NUR_ANSICHT;
-  $('obenEingespannt').disabled = zustand !== 'BEREIT' && zustand !== 'EINSPANNEN';
+  $('weiterEinspannen').disabled = zustand !== 'BEREIT';
+  $('zurueckZurEingabe').disabled = zustand !== 'EINSPANNEN';
+  $('obenEingespannt').disabled = zustand !== 'EINSPANNEN';
   $('kameraAnsicht').disabled = zustand !== 'EINSPANNEN';   // erst nach "Oben eingespannt"
   // Beim Einspannen unten die Kraft zeigen: sie soll nahe 0 bleiben
   if (zustand === 'EINSPANNEN' && typeof s.kraft === 'number') $('einspannKraft').textContent = s.kraft.toFixed(2);
@@ -622,7 +634,7 @@ function verbindeSteuerung() {
     // Hinweis der Steuerung (z. B. warum ein Befehl abgelehnt wurde): dort anzeigen, wo man gerade ist.
     // Ein leerer Hinweis loescht ihn wieder (z. B. Kamera liefert wieder Werte).
     if ('hinweis' in d) {
-      const ziel = { kamera: 'bildInfo', messung: 'aufnahmeInfo' }[ansicht] || 'meldung';
+      const ziel = { kamera: 'bildInfo', messung: 'aufnahmeInfo', einspannen: 'einspannMeldung' }[ansicht] || 'meldung';
       if (d.hinweis || ziel === 'aufnahmeInfo') $(ziel).textContent = d.hinweis;
     }
     zeigeStatus(d);
@@ -905,21 +917,28 @@ function eingabeSenden() {
   return true;
 }
 
+// Eingabe fertig: Einstellungen an C++, dann Seite "Probe einspannen" (C++: BEREIT -> EINSPANNEN)
+$('weiterEinspannen').onclick = () => {
+  if (!eingabeSenden()) return;
+  $('einspannInfo').textContent = ''; $('einspannMeldung').textContent = '';
+  befehl('weiter');
+};
+$('zurueckZurEingabe').onclick = () => befehl('zurueck');   // C++: EINSPANNEN -> BEREIT (Eingaben ändern)
+
 // 1. Probe oben eingespannt: C++ nullt die Kraft (das Gewicht der haengenden Probe wird abgezogen)
 $('obenEingespannt').onclick = () => {
-  if (!eingabeSenden()) return;
-  if (zustand === 'BEREIT') befehl('weiter');   // C++: BEREIT -> EINSPANNEN
+  $('einspannMeldung').textContent = '';
   $('einspannInfo').textContent = 'Kraft wird genullt, Probe nicht berühren ...';
   befehl('oben');
 };
 
 // 2. Probe auch unten eingespannt: C++ prueft, dass dabei keine Kraft entstanden ist, dann Kamera-Ansicht
 $('kameraAnsicht').onclick = () => {
-  if (!eingabeSenden()) return;                 // falls seither etwas geaendert wurde
+  $('einspannMeldung').textContent = '';
   if (!kamera) kameraAn();   // direkt beim Tippen, sonst sperrt das iPhone die Kamera
   befehl('eingespannt');     // C++: EINSPANNEN -> KAMERA, dann wechselt die Ansicht
 };
-$('zurueckEingabe').onclick = () => befehl('zurueck');   // C++: KAMERA -> EINSPANNEN (Eingabe-Ansicht)
+$('zurueckEingabe').onclick = () => befehl('zurueck');   // C++: KAMERA -> EINSPANNEN
 $('kameraKnopf').onclick = () => kamera ? kameraAus() : kameraAn();
 $('lichtKnopf').onclick = () => setzeLicht(!licht);
 
@@ -988,6 +1007,8 @@ function demoBefehl(text) {
     zeigeStatus({ zustand: 'EINSPANNEN' });
   } else if (text === 'eingespannt' && zustand === 'EINSPANNEN') {
     zeigeStatus({ zustand: 'KAMERA' });
+  } else if (text === 'zurueck' && zustand === 'EINSPANNEN') {
+    zeigeStatus({ zustand: 'BEREIT' });
   } else if (text === 'zurueck' && zustand === 'KAMERA') {
     zeigeStatus({ zustand: 'EINSPANNEN' });
   } else if (text === 'start' && zustand === 'KAMERA') {
@@ -1027,8 +1048,8 @@ if (!NUR_ANSICHT && !DEMO) {
 // Übersicht: alle Ansichten untereinander, mit Beispielwerten
 function zeigeAlle() {
   document.body.classList.add('alle');
-  const namen = { eingabe: '1 · Eingabe (BEREIT)', kamera: '2 · Kamera (KAMERA)',
-                  messung: '3 · Test läuft (PRUEFUNG)', ende: '4 · Ende (ENDE)' };
+  const namen = { eingabe: '1 · Eingabe (BEREIT)', einspannen: '2 · Einspannen (EINSPANNEN)', kamera: '3 · Kamera (KAMERA)',
+                  messung: '4 · Test läuft (PRUEFUNG)', ende: '5 · Ende (ENDE)' };
   const gesehen = new Set();
   document.querySelectorAll('section[data-ansicht]').forEach(el => {
     const a = el.dataset.ansicht.split(' ')[0];

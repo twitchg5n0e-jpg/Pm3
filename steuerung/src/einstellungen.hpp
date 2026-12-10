@@ -21,16 +21,17 @@ constexpr std::size_t NAME_MAX_ZEICHEN = 100;     // laengere Namen werden gekue
 // Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
 constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
-constexpr double HANDFAHRT_MAX_KRAFT_N = 5;       // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
+constexpr double HANDFAHRT_MAX_KRAFT_N = 15;      // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
                                                   // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende
                                                   // Richtung
 constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen halten: der Pi faehrt herunter
                                                   // (nur vor oder nach dem Test: BEREIT, ENDE, FEHLER)
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
-constexpr double TARA_MAX_STREUUNG_N = 0.5;       // Schwanken die Werte beim Nullen mehr (ohne Ausreisser), hat sich die
+constexpr double TARA_MAX_STREUUNG_N = 1.0;       // Schwanken die Werte beim Nullen mehr (ohne Ausreisser), hat sich die
                                                   // Probe bewegt: dann nicht nullen, sondern nochmals versuchen
-constexpr double EINSPANNEN_MAX_KRAFT_N = 0.5;    // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
-                                                  // haben (Zug oder Druck). Sonst mit Up / Down entlasten
+constexpr double EINSPANNEN_MAX_KRAFT_N = 3;      // Nach dem Einspannen unten darf die Probe hoechstens so viel Kraft
+                                                  // haben (Zug oder Druck). Sonst mit Up / Down entlasten. Frueher 0.5 N:
+                                                  // beim Festziehen der Klemme entsteht leicht mehr (10.12.2026)
 constexpr double VORKRAFT_N = 1.0;                // ab dieser Kraft zaehlt die Dehnung (0 = sofort)
 constexpr int OPTIK_GUELTIG_MS = 500;             // ein Kamerawert ist so lange gueltig
 constexpr int KRAFT_GUELTIG_MS = 250;             // ein Kraftwert ist so lange gueltig (HX711: alle 100 ms ein neuer).

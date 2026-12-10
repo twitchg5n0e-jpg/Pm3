@@ -361,10 +361,12 @@ bool startErlaubt() {
     // Auch in KAMERA kann noch "set" kommen (z. B. eine zu hohe Geschwindigkeit): sonst liefe der Test mit dem alten Wert
     if (!befehle::eingabeVollstaendig()) return false;
     if (!bedienung::freigabe()) return meldungen::hinweis("Schluesselschalter ist aus"), false;
-    if (parameter.vorkraft > 0 && werte.kraft() >= parameter.vorkraft) {   // sonst finge die Messung ohne Vorlauf an
+    // Etwas Zug aus dem Einspannen ist erlaubt (bis EINSPANNEN_MAX_KRAFT_N): Liegt er schon ueber der Vorkraft, endet
+    // der Vorlauf gleich beim Start und L0 ist der Linienabstand beim Start. Mehr Kraft waere schon Teil der Messung.
+    if (std::fabs(werte.kraft()) > std::max(einstellung::EINSPANNEN_MAX_KRAFT_N, parameter.vorkraft)) {
         char text[120];
-        std::snprintf(text, sizeof text, "Probe hat schon %.2f N, mehr als die Vorkraft: zurueck und entlasten",
-                      werte.kraft());
+        std::snprintf(text, sizeof text, "Probe hat schon %.2f N (hoechstens %.1f N): zurueck und entlasten",
+                      werte.kraft(), std::max(einstellung::EINSPANNEN_MAX_KRAFT_N, parameter.vorkraft));
         return meldungen::hinweis(text), false;
     }
     if (!eingabe.bestaetigt) return meldungen::hinweis("Zuerst bestaetigen, dass die Probe gut sichtbar ist"), false;
