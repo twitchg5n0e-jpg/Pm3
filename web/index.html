@@ -612,7 +612,10 @@ function verbindeSteuerung() {
   ws.onmessage = e => {
     let d; try { d = JSON.parse(e.data); } catch { log(e.data); return; }
     if (d.ereignis) log(d.ereignis);
-    if (d.ereignis && /^Kraft (genullt|schwankt)/.test(d.ereignis)) $('einspannInfo').textContent = d.ereignis;
+    if (d.ereignis && /^Kraft (genullt|schwankt)/.test(d.ereignis)) {
+      $('einspannInfo').textContent = d.ereignis;
+      try { localStorage.setItem('pruefstand.einspannInfo', d.ereignis); } catch { }   // nach dem Neuladen noch sichtbar
+    }
     // Andere CSV als die gemerkte: ein neuer Test (die gemerkten Punkte nach dem Neuladen gehören zum alten)
     if (d.csv && csvName && d.csv !== csvName) { neueMessung(); if (zustandVorTrennung === 'PRUEFUNG') zustandVorTrennung = ''; }
     if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
@@ -914,6 +917,7 @@ $('obenEingespannt').onclick = () => {
   if (zustand === 'BEREIT') befehl('weiter');
   $('einspannMeldung').textContent = '';
   $('einspannInfo').textContent = 'Kraft wird genullt, Probe nicht berühren ...';
+  try { localStorage.removeItem('pruefstand.einspannInfo'); } catch { }
   befehl('oben');
 };
 
@@ -1018,7 +1022,10 @@ function demoBefehl(text) {
 // =====================================================================
 // Start der Seite
 // =====================================================================
-if (!NUR_ANSICHT) eingabeLaden();
+if (!NUR_ANSICHT) {
+  eingabeLaden();
+  try { $('einspannInfo').textContent = localStorage.getItem('pruefstand.einspannInfo') || ''; } catch { }
+}
 testLaden();
 zeigeProbe();
 zeigeFarbe();

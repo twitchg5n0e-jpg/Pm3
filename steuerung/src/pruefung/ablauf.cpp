@@ -200,6 +200,7 @@ void werteLesen(Waegezelle& waage) {
     if (const auto kraft = waage.kraftLesen()) {
         werte.kraftVorher = werte.kraftRoh;
         werte.kraftRoh = *kraft;
+        werte.kraftEinzeln = waage.kraftEinzeln();
         werte.uebersteuert = waage.uebersteuert();
         werte.kraftZeit = Uhr::now();
         taraWert();
@@ -306,11 +307,15 @@ void handfahrt() {
     char wunsch = erlaubt ? bedienung::handfahrt() : 0;
     // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
     const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
-    const bool zuVielKraft = wunsch && ((inZugrichtung && werte.kraft() >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
-                                        (!inZugrichtung && werte.kraft() <= -einstellung::HANDFAHRT_MAX_KRAFT_N));
+    // Mit dem gefilterten und dem ungefilterten Wert: Der Filter (Median aus 5) laege 0.2 s zurueck. Ein Ausreisser haelt
+    // die Fahrt hoechstens einmal unnoetig an.
+    const double zug = std::max(werte.kraft(), werte.kraftEinzeln - werte.kraftNull);
+    const double druck = std::min(werte.kraft(), werte.kraftEinzeln - werte.kraftNull);
+    const bool zuVielKraft = wunsch && ((inZugrichtung && zug >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
+                                        (!inZugrichtung && druck <= -einstellung::HANDFAHRT_MAX_KRAFT_N));
     if (zuVielKraft && !gesperrt) {
         char text[100];
-        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", werte.kraft(),
+        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", inZugrichtung ? zug : druck,
                       einstellung::HANDFAHRT_MAX_KRAFT_N);
         meldungen::hinweis(text);
     }

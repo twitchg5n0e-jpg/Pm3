@@ -63,6 +63,7 @@ struct Messwerte {
     double kraftRoh = 0;          // Kraft von der Waegezelle (N)
     double kraftVorher = 0;       // der Kraftwert davor (N)
     double kraftNull = 0;         // Kraft beim Nullen, wird abgezogen
+    double kraftEinzeln = 0;      // letzter Kraftwert ohne Filter (N, wie kraftRoh): nur fuer die Handfahrt
     bool uebersteuert = false;    // ADC der Waegezelle am Anschlag: die wahre Kraft ist ausserhalb des Messbereichs
     Uhr::time_point kraftZeit;    // wann der letzte Kraftwert kam
 

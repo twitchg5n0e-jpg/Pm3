@@ -62,6 +62,7 @@ std::optional<double> Waegezelle::kraftLesen() {
     const auto einzeln = rohwertLesen();
     if (!einzeln) return std::nullopt;
     // Einzelne gestoerte Werte (z. B. Linux unterbricht das Auslesen, ohne dass es auffaellt) entfernt der Median
+    einzeln_ = (*einzeln - nullpunkt_) * faktor_;
     const int32_t roh = median_.neu(*einzeln);
     // Groesster bzw. kleinster Wert des ADC: Die Kraft liegt ausserhalb des Messbereichs (siehe uebersteuert())
     uebersteuert_ = roh == 0x7FFFFF || roh == -0x800000;

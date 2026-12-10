@@ -22,7 +22,7 @@ public:
     // Auch std::nullopt, wenn das Auslesen unterbrochen wurde und der Wert unzuverlaessig ist.
     std::optional<int32_t> rohwertLesen();
 
-    // Rohwert lesen, Ausreisser entfernen (Median der letzten drei Rohwerte), Nullpunkt abziehen, mitteln und in
+    // Rohwert lesen, Ausreisser entfernen (Median der letzten fuenf Rohwerte), Nullpunkt abziehen, mitteln und in
     // Newton umrechnen.
     std::optional<double> kraftLesen();
 
@@ -52,11 +52,16 @@ public:
     // einzelner gestoerter Wert am Anschlag loest so keine Ueberlast aus.
     bool uebersteuert() const { return uebersteuert_; }
 
+    // Letzter Wert ohne Filter (N, seit dem Nullpunkt): reagiert sofort, kann aber ein Ausreisser sein. Nur fuer die
+    // Kraftgrenze der Handfahrt (lieber einmal zu frueh anhalten als 0.2 s zu spaet).
+    double kraftEinzeln() const { return einzeln_; }
+
 private:
     bool uebersteuert_ = false;
+    double einzeln_ = 0;          // letzter Wert ohne Filter (N)
     int32_t nullpunkt_ = 0;       // Rohwert ohne Last (Tara)
     double faktor_;               // N pro Rohwert-Einheit
     std::deque<double> verlauf_;  // letzte Messwerte fuer den gleitenden Mittelwert
-    Median3<int32_t> median_;     // letzte drei Rohwerte (bleibt beim Neustart des HX711 erhalten)
+    Median<int32_t, 5> median_;  // letzte fuenf Rohwerte (bleibt beim Neustart des HX711 erhalten)
     unsigned verwerfen_ = 0;      // so viele Werte nach einem Neustart des HX711 noch verwerfen
 };
