@@ -170,7 +170,7 @@ static void taraWert() {
     if (streuung > einstellung::TARA_MAX_STREUUNG_N) {
         char text[160];
         std::snprintf(text, sizeof text, "Kraft schwankt beim Nullen um %.2f N: Probe ruhig haengen lassen, nicht "
-                      "beruehren und nochmals \"Oben eingespannt\" druecken", streuung);
+                      "beruehren und \"Kraft nochmals nullen\" druecken", streuung);
         meldungen::hinweis(text);
         return;   // obenGenullt bleibt false
     }
