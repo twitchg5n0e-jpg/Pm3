@@ -28,6 +28,12 @@ bool fehler();  // true = AMIS-30543 meldet ERR (Uebertemperatur, Ueberstrom, of
 // Gilt bis zum naechsten start().
 bool wegenFehlerGestoppt();
 
+// Endschalter in Fahrrichtung erreicht: Der Motor haelt an und faehrt einstellung::ENDSCHALTER_RUECKZUG_MM zurueck,
+// damit der Schalter wieder frei ist. Waehrend dieser Rueckfahrt ist rueckzug() true (laeuft() auch).
+bool rueckzug();
+// Millisekunden seit der Motor zuletzt einen Endschalter erreicht hat (sehr gross, wenn noch nie).
+long msSeitEndschalter();
+
 // Position des Motors in Schritten seit dem Programmstart: jeder Schritt rechts +1, links -1.
 // Mal pins::WEG_PRO_SCHRITT_MM ergibt den Weg der Traverse in mm.
 long position();

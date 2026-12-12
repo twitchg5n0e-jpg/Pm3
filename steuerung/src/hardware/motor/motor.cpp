@@ -1,10 +1,12 @@
 #include "hardware/motor/motor.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <thread>
 
+#include "einstellungen.hpp"
 #include "hardware/gpio/gpio.hpp"
 #include "hardware/pins.hpp"
 #include "hardware/sensoren/endschalter.hpp"
@@ -109,6 +111,13 @@ std::atomic<bool> sollLaufen{false};
 std::atomic<bool> wegenFault{false};   // Motor hat selbst wegen ERR angehalten (gilt bis zum naechsten start())
 std::atomic<long> schritte{0};         // Position: rechts +1, links -1 pro Schritt
 bool              eingeschaltet = false;
+std::atomic<bool> rueckzugLaeuft{false};
+std::atomic<long long> endschalterMs{-1000000000LL};  // Zeitpunkt (ms, steady_clock) des letzten Endschalters
+
+long long jetztMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 // Wartet us Mikrosekunden (aktiv, fuer gleichmaessige Schritte). Lange Pausen (sehr kleine Geschwindigkeit)
 // in Stuecken, und dazwischen schauen, ob stop() gerufen wurde: sonst wartete stop() eine halbe Schrittperiode.
@@ -123,6 +132,28 @@ bool warten(double us) {
     return true;
 }
 
+// Nach dem Endschalter ein Stueck zurueckfahren (Gegenrichtung), damit der Schalter wieder frei ist. Bricht ab bei
+// stop(), ERR oder wenn auch in der Gegenrichtung ein Endschalter gedrueckt ist.
+void zurueckfahren(bool rechts) {
+    gpio::schreiben(pins::PIN_DIR, rechts ? pins::DIR_RECHTS : !pins::DIR_RECHTS);
+    gpio::warteUs(5);
+    double periodeUs = 60e6 * pins::WEG_PRO_SCHRITT_MM / einstellung::ENDSCHALTER_RUECKZUG_MM_MIN;
+    if (periodeUs < pins::SCHRITT_PERIODE_MIN_US) periodeUs = pins::SCHRITT_PERIODE_MIN_US;
+    const long n = static_cast<long>(einstellung::ENDSCHALTER_RUECKZUG_MM / pins::WEG_PRO_SCHRITT_MM + 0.5);
+    long gefahren = 0;
+    for (; gefahren < n && sollLaufen; ++gefahren) {
+        if (!gpio::lesen(pins::PIN_FAULT)) break;
+        if (rechts ? endschalter::rechts() : endschalter::links()) break;
+        gpio::schreiben(pins::PIN_STEP, true);
+        schritte += rechts ? 1 : -1;
+        if (!warten(periodeUs / 2)) break;
+        gpio::schreiben(pins::PIN_STEP, false);
+        if (!warten(periodeUs / 2)) break;
+    }
+    gpio::schreiben(pins::PIN_STEP, false);
+    std::printf("Vom Endschalter %.2f mm zurueckgefahren.\n", gefahren * pins::WEG_PRO_SCHRITT_MM);
+}
+
 void schleife(char richtung, double periodeUs) {
     const bool rechts = (richtung == 'r' || richtung == 'R');
     gpio::schreiben(pins::PIN_DIR, rechts ? pins::DIR_RECHTS : !pins::DIR_RECHTS);
@@ -135,7 +166,11 @@ void schleife(char richtung, double periodeUs) {
             break;
         }
         if (rechts ? endschalter::rechts() : endschalter::links()) {
-            std::printf("Endschalter %s erreicht – Motor gestoppt.\n", rechts ? "rechts" : "links");
+            std::printf("Endschalter %s erreicht – Motor gestoppt, faehrt zurueck.\n", rechts ? "rechts" : "links");
+            endschalterMs = jetztMs();
+            rueckzugLaeuft = true;
+            zurueckfahren(!rechts);
+            rueckzugLaeuft = false;
             break;
         }
         gpio::schreiben(pins::PIN_STEP, true);  // steigende Flanke an NXT = der Treiber macht den Schritt
@@ -181,5 +216,12 @@ bool fehler() { return eingeschaltet && !gpio::lesen(pins::PIN_FAULT); }
 bool wegenFehlerGestoppt() { return wegenFault; }
 
 long position() { return schritte; }
+
+bool rueckzug() { return rueckzugLaeuft; }
+
+long msSeitEndschalter() {
+    const long long ms = jetztMs() - endschalterMs.load();
+    return ms > 1000000000LL ? 1000000000L : static_cast<long>(ms);
+}
 
 }  // namespace motor

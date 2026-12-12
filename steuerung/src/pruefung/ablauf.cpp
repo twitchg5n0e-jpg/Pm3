@@ -317,7 +317,22 @@ void handfahrt() {
     // Nur beim Einspannen unten (Zustand EINSPANNEN: oben eingespannt und genullt, unten noch nicht), sonst nie
     // (Wunsch 10.12.2026). Waehrend des Nullens auch nicht: die Probe soll dabei ruhig haengen.
     const bool erlaubt = zustand == Zustand::EINSPANNEN && eingabe.taraRest <= 0;
+    // Nach einem Endschalter: Motor faehrt selbst zurueck, die Taster sind ENDSCHALTER_TASTER_SPERRE_MS gesperrt.
+    // motor::stop() hier nicht aufrufen, sonst wuerde die Rueckfahrt abgebrochen.
+    // Wer waehrend der Sperre einen Taster haelt, muss ihn danach einmal loslassen: sonst fuehre er alle 2 s erneut
+    // gegen den Endschalter.
+    static bool loslassen = false;
     const char taste = erlaubt ? bedienung::handfahrt() : 0;
+    if (motor::rueckzug() || motor::msSeitEndschalter() < einstellung::ENDSCHALTER_TASTER_SPERRE_MS) {
+        if (taste && !loslassen) meldungen::hinweis("Endschalter: Taster 2 s gesperrt, der Motor faehrt zurueck");
+        if (taste) loslassen = true;
+        faehrt = 0;
+        return;
+    }
+    if (loslassen) {
+        if (taste) return;
+        loslassen = false;
+    }
     char wunsch = tasteZuRichtung(taste);  // Motorrichtung
     // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
     const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
@@ -434,6 +449,9 @@ std::optional<Ende> pruefschritt(const Befehl& befehl) {
     kameraUeberwachen();
     if (befehl.ist("stopp")) return stopp("Abgebrochen");
     if (!bedienung::freigabe()) return stopp("Abgebrochen: Schluesselschalter aus");
+    // Endschalter erreicht: der Motor faehrt gerade ein Stueck zurueck. Abwarten, nicht messen (der Rueckweg waere
+    // kein Messpunkt). Danach steht der Motor, und es heisst unten "Endschalter erreicht".
+    if (motor::rueckzug()) return std::nullopt;
     if (!motor::laeuft()) {  // Motor hat selbst angehalten: Treiberfehler oder Endschalter
         // Auch ein kurzer FAULT, der schon wieder weg ist (sonst hiesse es "Endschalter erreicht")
         if (motor::fehler() || motor::wegenFehlerGestoppt()) return fehler("Motortreiber meldet FAULT");

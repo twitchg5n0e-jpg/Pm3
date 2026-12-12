@@ -28,6 +28,9 @@ constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren
 constexpr double HANDFAHRT_MAX_KRAFT_N = 15;      // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
                                                   // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende
                                                   // Richtung
+constexpr double ENDSCHALTER_RUECKZUG_MM = 1.0;    // Endschalter erreicht: so weit faehrt der Motor zurueck (Schalter frei)
+constexpr double ENDSCHALTER_RUECKZUG_MM_MIN = 60; // ... mit dieser Geschwindigkeit (1 mm dauert 1 s)
+constexpr int ENDSCHALTER_TASTER_SPERRE_MS = 2000; // ... und so lange nach dem Erreichen fahren die Taster Up / Down nicht
 constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen halten: der Pi faehrt herunter
                                                   // (nur vor oder nach dem Test: BEREIT, ENDE, FEHLER)
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
