@@ -176,7 +176,7 @@ Ablauf angelehnt an ISO 527.
   pro Motorumdrehung (Riemen nominell 2.2 : 1, Spindel 2 mm), 200 Schritte × 1/16 Mikroschritt → 0.000282 mm pro Schritt,
   höchstens 84 mm/min.
 - **Ende**: Bruch (Kraft fällt unter 50 % der Höchstkraft, ab 10 N), max. Dehnung, max. Kraft, max. Fahrweg, Stopp,
-  oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: 440 mm − 5 mm − Probenlänge)
+  oder Kamera länger als 3 s ohne Linienabstand. Der **Fahrweg** (`set fahrweg`, Handy: höchstens 165 mm − 5 mm − freie Länge; 80 mm der Probe stecken in den Backen)
   zählt die Motorschritte seit dem Start und hält vor dem Endschalter an, auch wenn die Kamera weniger Dehnung sieht.
   Der **Endschalter** ist nur der mechanische Schutz und soll bei keinem Test erreicht werden.
   Im Vorlauf: Abbruch, wenn die Vorkraft nach 5 mm Motorweg nicht erreicht ist, Fehler bei negativer Kraft

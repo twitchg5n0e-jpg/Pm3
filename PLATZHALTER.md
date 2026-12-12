@@ -7,7 +7,6 @@ aus einem Datenblatt.
 
 | Was | Wo | Jetzt | So bestimmen |
 | --- | --- | --- | --- |
-| **Grösster Klemmenabstand** | `web/index.html` `KLEMMEN_ABSTAND_MAX_MM` | 440 mm (ungefähr) | Bewegliche Klemme an den Endschalter in Zugrichtung (oben, GPIO 20) fahren, Abstand zwischen den Klemmen messen. Daraus rechnet das Handy den Fahrweg bis kurz vor den Endschalter (− 5 mm Reserve) und die grösste eingebbare Dehnung. |
 | **Überlast** | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (Typenschild / Datenblatt), mit Reserve darunter. Der HX711 stösst erst bei ca. 5800 N an. TPU braucht unter 100 N. |
 | **Motorstrom** | `pins.hpp` `MOTOR_STROM_MA` | 1000 mA (Stufe 955 mA) | Nennstrom vom Typenschild des Motors; nicht darüber. Motor/Treiber zu heiss → kleiner, Schrittverlust → grösser (ohne Kühlkörper höchstens ca. 1800 mA). |
 | **Marker-Vorlage** | `webserver/kamera.py` `ARUCO_GROESSE_MM`, `ARUCO_LUECKE_MM` | 30 mm / 30 mm | Die gedruckten Marker mit der Schieblehre nachmessen. Weicht das Verhältnis ab, stimmen die mm-Werte nicht (der Tiefen-Faktor gleicht das bisher mit aus). |
@@ -26,6 +25,10 @@ aus einem Datenblatt.
 
 ## Erledigt
 
+- **Grösster Klemmenabstand** (12.12.2026) – 165 mm von Klemmenspitze zu Klemmenspitze, bewegliche Klemme am
+  Endschalter in Zugrichtung. `KLEMMEN_ABSTAND_MAX_MM = 165` in `web/index.html` (vorher geschätzt 440 mm). Von der
+  eingegebenen (ganzen) Probenlänge stecken `EINSPANN_MM = 80` in den Backen. Das Handy hält 5 mm vor dem Endschalter
+  an: Fahrweg höchstens 160 mm − (Probenlänge − 80 mm).
 - **Kraftfaktor der Wägezelle** (12.12.2026) – Mit Gewichten: 2.2 kg (21.58 N) zeigte 16.5 N, 0.54 kg (5.30 N)
   zeigte 4.4 N. Steigung 1.346 plus 0.62 N Versatz (vermutlich der Haken, fällt beim Nullen weg).
   `WAEGEZELLE_KORREKTUR = 1.3458` in `pins.hpp` → −345.06 N/mV. Nachprüfen mit einem dritten Gewicht: weicht es ab,

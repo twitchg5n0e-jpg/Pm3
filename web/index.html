@@ -163,7 +163,7 @@
     <input id="material" type="text" placeholder="z.B. PLA" autocomplete="off" autocapitalize="off">
   </label>
   <div class="reihe" style="margin-top:10px">
-    <label>Probenlänge (mm)<input id="laenge" type="number" inputmode="decimal" min="0" step="0.1"></label>
+    <label>Probenlänge ganz (mm)<input id="laenge" type="number" inputmode="decimal" min="0" step="0.1"></label>
     <label>Breite b (mm)<input id="breite" type="number" inputmode="decimal" min="0" step="0.1"></label>
     <label>Dicke d (mm)<input id="dicke" type="number" inputmode="decimal" min="0" step="0.01"></label>
   </div>
@@ -282,9 +282,13 @@ const SICHERHEIT_FAKTOR = 2;
 const PRUEFGESCHWINDIGKEIT = 10;           // mm/min, fest (10.12.2026: fuer den E-Modul reicht das, 150-mm-Probe
                                            // bis 10 % Motorweg in 1.5 min, ca. 900 Punkte; Waegezelle 10 Werte/s)
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
-// Abstand der Klemmen, wenn die bewegliche Klemme am Endschalter (Zugrichtung) steht. Ungefaehr (05.12.2026), genau nachmessen.
-const KLEMMEN_ABSTAND_MAX_MM = 440;
+// Abstand der Klemmen (Klemmenspitze zu Klemmenspitze), wenn die bewegliche Klemme am Endschalter in Zugrichtung
+// steht. Gemessen am Pruefstand 12.12.2026 (vorher geschaetzt 440 mm).
+const KLEMMEN_ABSTAND_MAX_MM = 165;
 const RESERVE_MM = 5;                      // so viel vor dem Endschalter aufhoeren
+// So viel der Probe steckt in den beiden Backen zusammen (12.12.2026: 8 cm). Eingegeben wird die ganze Probenlaenge;
+// zwischen den Klemmenspitzen ist nur der Rest frei. Der Weg bis zum Endschalter haengt am freien Teil.
+const EINSPANN_MM = 80;
 // Weg pro Motorschritt, gleich wie pins::WEG_PRO_SCHRITT_MM: gemessen 0.901 mm pro Motorumdrehung / (200 Schritte * 16)
 const WEG_PRO_SCHRITT_MM = 0.901 / (200 * 16);
                                            // index.html?ansicht=alle  -> alle Ansichten untereinander
@@ -304,18 +308,21 @@ function probe() {
   const L = parseFloat($('laenge').value) || 0;
   const b = parseFloat($('breite').value) || 0;
   const d = parseFloat($('dicke').value) || 0;
-  const maxProzent = maxDehnungAuto(L);   // so weit, wie der Pruefstand fahren kann
+  const wegBisEnde = wegBisEndschalter(L);
+  // Groesste Dehnung, die bis kurz vor den Endschalter erreicht wird (gleiche Umrechnung wie der Stopp unten)
+  const maxProzent = L > EINSPANN_MM ? Math.floor(wegBisEnde / (L * DEHNUNG_FAKTOR) * 100) : 0;
   // Stopp ueber die Kamera bei der eingegebenen Dehnung (Feld, leer = STOPP_DEHNUNG_PROZENT). Sicherheitsgrenze ueber
   // den Motorweg: erwarteter Weg (Dehnung x DEHNUNG_FAKTOR) mal SICHERHEIT_FAKTOR, nie weiter als bis vor den Endschalter
   const gewuenscht = parseFloat($('stoppDehnung').value);
   const stoppProzent = Math.min(gewuenscht > 0 ? gewuenscht : STOPP_DEHNUNG_PROZENT, maxProzent);
   const fahrweg = Math.min(L * stoppProzent / 100 * DEHNUNG_FAKTOR * SICHERHEIT_FAKTOR,
-                           Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
+                           wegBisEnde);
   return { L, b, d, A: b * d, maxProzent, stoppProzent, fahrweg, maxWegMm: fahrweg };
 }
-// Max. Dehnung, bis zu der der Pruefstand fahren kann, wenn die Probe mit der Laenge L eingespannt ist (ganze %)
-function maxDehnungAuto(L) {
-  return L > 0 ? Math.max(0, Math.floor((KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L) / L * 100)) : 0;
+// Motorweg bis RESERVE_MM vor den Endschalter, fuer eine Probe mit der ganzen Laenge L (EINSPANN_MM davon in den Backen)
+function wegBisEndschalter(L) {
+  const frei = Math.max(0, L - EINSPANN_MM);   // zwischen den Klemmenspitzen
+  return Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - frei);
 }
 function geschwindigkeit() { return PRUEFGESCHWINDIGKEIT; }   // fest, nicht auf dem Handy einstellbar
 function testName() { return $('testname').value.trim(); }
@@ -896,10 +903,12 @@ function eingabeSenden() {
     id === 'testname' ? !testName() : id === 'material' ? !material() : id === 'farbeWahl' ? !farbe()
       : !(parseFloat($(id).value) > 0));
   Object.keys(felder).forEach(id => $(id).classList.toggle('fehlt', leer.includes(id)));
-  // Probe zu lang: dann bleibt dem Pruefstand kein Weg zum Ziehen (Max. Dehnung 0)
+  // Probe zu kurz (alles in den Backen) oder zu lang (kein Weg zum Ziehen mehr)
   if (!leer.length && !(p.maxProzent > 0)) {
     $('laenge').classList.add('fehlt'); $('laenge').focus();
-    $('meldung').textContent = `Probe zu lang: höchstens ${KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM} mm passen in den Prüfstand`;
+    $('meldung').textContent = p.L <= EINSPANN_MM
+      ? `Probe zu kurz: ${EINSPANN_MM} mm stecken in den Backen, die ganze Probe muss länger sein`
+      : `Probe zu lang: höchstens ${KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM + EINSPANN_MM} mm (ganze Probe) passen in den Prüfstand`;
     return false;
   }
   if (leer.length) {
