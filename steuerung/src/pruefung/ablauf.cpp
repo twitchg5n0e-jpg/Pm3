@@ -308,7 +308,7 @@ void endschalterMelden() {
 }
 
 // Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
-// Up zieht (Kraft wird groesser, mit HANDFAHRT_UMGEKEHRT und ZUG_RICHTUNG 'l'), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
+// Der Taster, der in ZUG_RICHTUNG faehrt, zieht (Kraft wird groesser), der andere entlastet bzw. drueckt: gesperrt ist nur die Richtung,
 // die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
 // Am Endschalter haelt der Motor von selbst an (motor.cpp).
 void handfahrt() {
