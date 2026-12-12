@@ -307,13 +307,11 @@ void endschalterMelden() {
     untenVorher = unten;
 }
 
-// Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
-// Der Taster, der in ZUG_RICHTUNG faehrt, zieht (Kraft wird groesser), der andere entlastet bzw. drueckt: gesperrt ist nur die Richtung,
-// die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
+// Von Hand soll keine Kraft aufgebaut werden: Steigt |Kraft| beim Fahren ueber HANDFAHRT_MAX_KRAFT_N, haelt der Motor an
+// und nur diese Richtung bleibt gesperrt (sie wuerde die Kraft noch groesser machen); die andere entlastet.
 // Am Endschalter haelt der Motor von selbst an (motor.cpp).
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
-    static bool gesperrt = false;  // Kraftgrenze hat die Fahrt angehalten (nur einmal melden)
     // Nur beim Einspannen unten (Zustand EINSPANNEN: oben eingespannt und genullt, unten noch nicht), sonst nie
     // (Wunsch 10.12.2026). Waehrend des Nullens auch nicht: die Probe soll dabei ruhig haengen.
     const bool erlaubt = zustand == Zustand::EINSPANNEN && eingabe.taraRest <= 0;
@@ -334,25 +332,30 @@ void handfahrt() {
         loslassen = false;
     }
     char wunsch = tasteZuRichtung(taste);  // Motorrichtung
-    // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
-    const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
-    // Mit dem gefilterten und dem ungefilterten Wert: Der Filter (Median aus 5) laege 0.2 s zurueck. Ein Ausreisser haelt
-    // die Fahrt hoechstens einmal unnoetig an.
-    const double zug = std::max(werte.kraft(), werte.kraftEinzeln - werte.kraftNull);
-    const double druck = std::min(werte.kraft(), werte.kraftEinzeln - werte.kraftNull);
-    const bool zuVielKraft = wunsch && ((inZugrichtung && zug >= einstellung::HANDFAHRT_MAX_KRAFT_N) ||
-                                        (!inZugrichtung && druck <= -einstellung::HANDFAHRT_MAX_KRAFT_N));
-    if (zuVielKraft && !gesperrt) {
-        char text[100];
-        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N)", inZugrichtung ? zug : druck,
-                      einstellung::HANDFAHRT_MAX_KRAFT_N);
+    // Kraftgrenze: gesperrt wird nur die Richtung, in der die Kraft ueber die Grenze gestiegen ist (sie wuerde dort
+    // noch groesser). In die andere Richtung darf man wegfahren und entlasten. Das Vorzeichen der Waegezelle spielt
+    // dabei keine Rolle. Die Sperre faellt weg, wenn |Kraft| unter 80 % der Grenze sinkt.
+    // Gefilterte Kraft: ein einzelner Ausreisser sperrt nichts.
+    // War die Kraft beim Losfahren schon ueber der Grenze, wird nur gesperrt, wenn sie waehrend der Fahrt weiter
+    // zunimmt (um 0.5 N): sonst waere auch die entlastende Richtung gesperrt.
+    static char gesperrteRichtung = 0;
+    static double betragBeimStart = 0;
+    const double betrag = std::fabs(werte.kraft());
+    const double grenze = einstellung::HANDFAHRT_MAX_KRAFT_N;
+    if (betrag < 0.8 * grenze) gesperrteRichtung = 0;
+    const bool waechst = betragBeimStart < grenze || betrag > betragBeimStart + 0.5;
+    if (betrag >= grenze && faehrt && gesperrteRichtung != faehrt && waechst) {
+        gesperrteRichtung = faehrt;  // in dieser Richtung ist die Kraft gerade ueber die Grenze gestiegen
+        char text[120];
+        std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N), nur noch %s faehrt",
+                      werte.kraft(), einstellung::HANDFAHRT_MAX_KRAFT_N, tasterFuer(faehrt == 'r' ? 'l' : 'r'));
         meldungen::hinweis(text);
     }
-    gesperrt = zuVielKraft;
-    if (zuVielKraft) wunsch = 0;
+    if (wunsch && wunsch == gesperrteRichtung) wunsch = 0;
     if (wunsch == faehrt) return;
     if (faehrt) motor::stop();
     if (wunsch) {
+        betragBeimStart = betrag;
         motor::start(wunsch, schrittPeriodeUs(einstellung::HANDFAHRT_MM_MIN));
         std::printf("   Handfahrt %s\n", taste == 'r' ? "Up" : "Down");
     }
