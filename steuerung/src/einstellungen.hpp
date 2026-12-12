@@ -33,6 +33,8 @@ constexpr double ENDSCHALTER_RUECKZUG_MM_MIN = 60; // ... mit dieser Geschwindig
 constexpr int ENDSCHALTER_TASTER_SPERRE_MS = 2000; // ... und so lange nach dem Erreichen fahren die Taster Up / Down nicht
 constexpr int HERUNTERFAHREN_HALTEN_MS = 3000;    // Up + Down so lange zusammen halten: der Pi faehrt herunter
                                                   // (nur vor oder nach dem Test: BEREIT, ENDE, FEHLER)
+constexpr int MAX_DEHNUNG_PUNKTE = 6;             // Test stoppt bei der max. Dehnung erst, wenn so viele Messpunkte
+                                                  // hintereinander darueber liegen (ein Ausreisser der Kamera stoppt nicht)
 constexpr int TARA_WERTE = 10;                    // Nullen nach dem Einspannen oben: Mittel aus so vielen Kraftwerten (1 s)
 constexpr double TARA_MAX_STREUUNG_N = 1.0;       // Schwanken die Werte beim Nullen mehr (ohne Ausreisser), hat sich die
                                                   // Probe bewegt: dann nicht nullen, sondern nochmals versuchen

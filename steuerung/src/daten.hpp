@@ -125,6 +125,7 @@ struct Messpunkt {
 struct Test {
     std::vector<Messpunkt> reihe;                           // alle Messungen
     bool vorkraftErreicht = false;                          // false = noch im Vorlauf
+    int ueberMaxDehnung = 0;                                // so viele Messpunkte hintereinander ueber maxDehnung
     bool bruch = false;                                     // Test endete mit Bruch
     bool schnell = false;                                   // schon auf Pruefgeschwindigkeit umgeschaltet
     double messlaenge = 0;                                  // L0 in mm (Linienabstand bei Vorkraft)

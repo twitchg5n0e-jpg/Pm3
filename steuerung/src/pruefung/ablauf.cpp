@@ -136,7 +136,13 @@ std::string kraftPruefen() {
 
 // Soll der Test wegen der Dehnung oder des Wegs aufhoeren? Gibt den Grund zurueck, "" = weitermachen.
 std::string grenzePruefen(const Messpunkt& p) {
-    if (parameter.maxDehnung > 0 && p.dehnung >= parameter.maxDehnung) return "Max. Dehnung erreicht";
+    // Erst nach MAX_DEHNUNG_PUNKTE Punkten hintereinander ueber der Grenze: ein einzelner Ausreisser der Kamera soll den
+    // Test nicht zu frueh beenden
+    if (parameter.maxDehnung > 0 && p.dehnung >= parameter.maxDehnung) {
+        if (++test.ueberMaxDehnung >= einstellung::MAX_DEHNUNG_PUNKTE) return "Max. Dehnung erreicht";
+    } else {
+        test.ueberMaxDehnung = 0;
+    }
     if (parameter.maxWeg > 0 && p.weg >= parameter.maxWeg) return "Max. Weg erreicht";
     return "";
 }
