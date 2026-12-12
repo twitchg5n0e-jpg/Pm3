@@ -174,9 +174,12 @@
   <!-- Keine Voreinstellung: Die Linienerkennung sucht nur die Striche, die zur Farbe passen
        (schwarze Probe: helle Striche). Eine falsche Voreinstellung fände gar nichts. -->
   <input type="hidden" id="farbe" value="">
-  <!-- Prüfgeschwindigkeit und Stopp sind fest (PRUEFGESCHWINDIGKEIT, so weit wie der Prüfstand fahren kann) -->
+  <label style="margin-top:10px">Stopp bei Dehnung (%)
+    <input id="stoppDehnung" type="number" inputmode="decimal" min="0" step="1" placeholder="leer = 10">
+  </label>
+  <!-- Prüfgeschwindigkeit ist fest (PRUEFGESCHWINDIGKEIT), Stopp aus dem Feld oben (leer = STOPP_DEHNUNG_PROZENT) -->
   <p class="hinweis" style="margin-top:12px">Querschnitt A = <b id="flaeche">20.00</b> mm² · <b id="vAnzeige">5</b> mm/min ·
-    Stopp nach <b id="stoppWeg">0</b> mm Motorweg (<b id="maxDehnungAnzeige">10</b> % der Probenlänge, <b id="stoppSchritte">0</b> Schritte)</p>
+    Stopp bei ca. <b id="maxDehnungAnzeige">10</b> % Dehnung: nach <b id="stoppWeg">0</b> mm Motorweg (<b id="stoppSchritte">0</b> Schritte)</p>
   <p class="hinweis" style="margin-top:14px"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.
     Dann wird der Kraftsensor genullt (Gewicht der Probe abgezogen).</p>
   <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
@@ -264,7 +267,12 @@ const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
-const STOPP_DEHNUNG_PROZENT = 10;          // Test hoert nach so viel Motorweg auf, in % der Probenlaenge (PLA reisst vorher)
+// Motorweg pro Kamera-Dehnung: Die Kamera sieht weniger Dehnung als der Motorweg (Klemmen, Rahmen, Probe ausserhalb
+// der Linien). Gemessen 12.12.2026: 5 % Motorweg -> 3.36 % Kamera-Dehnung -> Faktor 5 / 3.36 = 1.49. Damit die
+// eingegebenen % auf dem Handy erreicht werden, faehrt der Motor um diesen Faktor weiter. Nach weiteren Tests anpassen
+// (gemessene Dehnung zu klein -> groesser, zu gross -> kleiner). 1 = ohne Korrektur.
+const DEHNUNG_FAKTOR = 1.49;
+const STOPP_DEHNUNG_PROZENT = 10;          // Feld "Stopp" leer: Test hoert bei so viel Dehnung auf (%, Motorweg mit DEHNUNG_FAKTOR)
 const PRUEFGESCHWINDIGKEIT = 10;           // mm/min, fest (10.12.2026: fuer den E-Modul reicht das, 150-mm-Probe
                                            // bis 10 % Motorweg in 1.5 min, ca. 900 Punkte; Waegezelle 10 Werte/s)
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
@@ -291,10 +299,11 @@ function probe() {
   const b = parseFloat($('breite').value) || 0;
   const d = parseFloat($('dicke').value) || 0;
   const maxProzent = maxDehnungAuto(L);   // so weit, wie der Pruefstand fahren kann
-  // Stopp ueber den Motorweg: Dehnung bezogen auf die Probenlaenge, nie weiter als bis vor den Endschalter
-  // Fest: Stopp nach dem Motorweg für STOPP_DEHNUNG_PROZENT der Probenlänge (Motorschritte, nicht die Kamera)
-  const stoppProzent = Math.min(STOPP_DEHNUNG_PROZENT, maxProzent);
-  const fahrweg = Math.min(L * stoppProzent / 100, Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
+  // Stopp ueber den Motorweg (Schritte, nicht die Kamera): eingegebene Dehnung (Feld, leer = STOPP_DEHNUNG_PROZENT)
+  // mal DEHNUNG_FAKTOR in % der Probenlaenge, nie weiter als bis vor den Endschalter
+  const gewuenscht = parseFloat($('stoppDehnung').value);
+  const stoppProzent = Math.min(gewuenscht > 0 ? gewuenscht : STOPP_DEHNUNG_PROZENT, maxProzent);
+  const fahrweg = Math.min(L * stoppProzent / 100 * DEHNUNG_FAKTOR, Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
   return { L, b, d, A: b * d, maxProzent, stoppProzent, fahrweg, maxWegMm: fahrweg };
 }
 // Max. Dehnung, bis zu der der Pruefstand fahren kann, wenn die Probe mit der Laenge L eingespannt ist (ganze %)
@@ -339,7 +348,7 @@ function neueMessung() {
 // sonst stuende nach dem Laden wieder die leere Eingabe da (und "Unten eingespannt" ginge erst nach neuem Ausfüllen)
 // =====================================================================
 const SPEICHER_EINGABE = 'pruefstand.eingabe', SPEICHER_TEST = 'pruefstand.test';
-const EINGABE_FELDER = ['testname', 'material', 'laenge', 'breite', 'dicke', 'farbe'];
+const EINGABE_FELDER = ['testname', 'material', 'laenge', 'breite', 'dicke', 'stoppDehnung', 'farbe'];
 function eingabeSpeichern() {
   if (NUR_ANSICHT) return;
   try {
@@ -974,7 +983,7 @@ $('quittieren').onclick = () => {   // C++: ENDE -> BEREIT
   befehl('quittieren');
 };
 
-['laenge', 'breite', 'dicke', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
+['laenge', 'breite', 'dicke', 'stoppDehnung', 'testname', 'material'].forEach(id => $(id).addEventListener('input', () => {
   $(id).classList.remove('fehlt');   // rote Markierung weg, sobald etwas eingegeben wird
   zeigeProbe();
   eingabeSpeichern();

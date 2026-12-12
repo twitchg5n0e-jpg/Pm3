@@ -2136,6 +2136,7 @@ def confirm_tracker(tracker):
         return False
 
     tracker["confirmed"] = True
+    tracker["lost_frames"] = 0
 
     return True
 
@@ -2159,10 +2160,14 @@ def process_frame(image, tracker):
     """
     Wertet ein Bild einer Bildfolge aus.
 
-    1. Solange kein Paar bestätigt ist, wird in jedem Bild im ganzen
+    1. Solange kein Paar gefunden ist, wird in jedem Bild im ganzen
        Bild gesucht (process_image).
-    2. Nach der Bestätigung (confirm_tracker) wird das Paar nur noch
-       von Bild zu Bild verfolgt.
+    2. Ist ein Paar gefunden, wird nur noch dieses von Bild zu Bild
+       verfolgt: vor der Bestätigung (confirm_tracker) mit Status
+       "gefunden", danach "verfolgt". Vor der Bestätigung wird nicht
+       weiter nach anderen Paaren gesucht (Wunsch 12.12.2026), sonst
+       springt die Anzeige und "Probe gut sichtbar" geht immer wieder
+       aus. Ein anderes Paar gibt es erst nach reset_tracker().
     3. Wird das Paar nicht wiedergefunden, gibt es für dieses Bild
        kein Resultat. Bleibt es länger verloren, wird zusätzlich im
        ganzen Bild nach den bestätigten Markierungen gesucht.
@@ -2173,8 +2178,13 @@ def process_frame(image, tracker):
     Der Zustand steht danach in tracker["status"].
     """
 
-    # Bestätigtes Paar verfolgen
-    if tracker["confirmed"]:
+    # Gefundenes (bestätigt oder nicht) Paar verfolgen
+    if tracker["pair"] is not None:
+
+        # Vor der Bestätigung heisst "wiedergefunden" und "kurz weg"
+        # beides "gefunden": das Paar bleibt bestätigbar
+        found = "verfolgt" if tracker["confirmed"] else "gefunden"
+        lost = "verloren" if tracker["confirmed"] else "gefunden"
 
         pair = track_pair(image, tracker["pair"])
 
@@ -2201,12 +2211,12 @@ def process_frame(image, tracker):
 
             tracker["pair"] = pair
             tracker["lost_frames"] = 0
-            tracker["status"] = "verfolgt"
+            tracker["status"] = found
 
             return pair, distance_px
 
         tracker["lost_frames"] += 1
-        tracker["status"] = "verloren"
+        tracker["status"] = lost
 
         # Länger verloren: zusätzlich im ganzen Bild suchen. Das dort
         # gefundene Paar gilt nur, wenn es zu den bestätigten
@@ -2220,13 +2230,13 @@ def process_frame(image, tracker):
 
                 tracker["pair"] = pair
                 tracker["lost_frames"] = 0
-                tracker["status"] = "verfolgt"
+                tracker["status"] = found
 
                 return pair, distance_px
 
         return None, None
 
-    # Noch nichts bestätigt: Suche im ganzen Bild
+    # Noch nichts gefunden: Suche im ganzen Bild
     pair, distance_px = process_image(image, tracker.get("hint"))
 
     tracker["pair"] = pair

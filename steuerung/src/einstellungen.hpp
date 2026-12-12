@@ -20,6 +20,9 @@ constexpr double GESCHWINDIGKEIT_MIN_MM_MIN = 0.01;  // langsamer geht nicht (ei
 constexpr std::size_t NAME_MAX_ZEICHEN = 100;     // laengere Namen werden gekuerzt (der Name wird ein Dateiname)
 // Hoechste Geschwindigkeit ergibt sich aus pins::SCHRITT_PERIODE_MIN_US und pins::WEG_PRO_SCHRITT_MM
 constexpr double GESCHWINDIGKEIT_MAX_MM_MIN = 60e6 * pins::WEG_PRO_SCHRITT_MM / pins::SCHRITT_PERIODE_MIN_US;
+constexpr bool HANDFAHRT_UMGEKEHRT = true;        // Taster Up / Down vertauscht: Up dreht den Motor links, Down rechts
+                                                  // (Wunsch 12.12.2026: beim Einspannen fuhr die Klemme falsch herum).
+                                                  // Gilt nur hier, nicht im Motortest (werkzeuge/motor_tasten)
 constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
 constexpr double HANDFAHRT_MAX_KRAFT_N = 15;      // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
                                                   // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende

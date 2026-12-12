@@ -22,6 +22,15 @@
 
 namespace {
 
+// Motorrichtung, in die ein Taster faehrt (einstellung::HANDFAHRT_UMGEKEHRT). taste: 'r' = Up, 'l' = Down, 0 = keiner
+char tasteZuRichtung(char taste) {
+    if (!taste || !einstellung::HANDFAHRT_UMGEKEHRT) return taste;
+    return taste == 'r' ? 'l' : 'r';
+}
+
+// Name des Tasters, der den Motor in diese Richtung faehrt ('r' / 'l')
+const char* tasterFuer(char richtung) { return tasteZuRichtung(richtung) == 'r' ? "Up" : "Down"; }
+
 // Zeit pro Motorschritt (us) fuer eine Geschwindigkeit in mm/min
 double schrittPeriodeUs(double mmProMin) { return 60e6 * pins::WEG_PRO_SCHRITT_MM / mmProMin; }
 
@@ -84,6 +93,9 @@ void vorlauf() {
     if (werte.kleinereKraft() < parameter.vorkraft) return;
     test.vorkraftErreicht = true;
     test.messlaenge = auswertung::messlaengeJetzt();
+    // Fahrweg ab hier zaehlen, wie die Dehnung: Das Spiel in den Klemmen bis zur Vorkraft ist kein Weg der Probe
+    // (sonst hoert der Test um diesen Weg zu frueh auf)
+    test.motorStart = werte.motorWeg;
     csv::kopfSchreiben();
     test.start = test.naechsteMessung = Uhr::now();  // Zeit 0 = Vorkraft erreicht
     char text[80];
@@ -295,7 +307,7 @@ void endschalterMelden() {
 }
 
 // Von Hand soll keine Kraft aufgebaut werden: Misst die Waegezelle mehr als HANDFAHRT_MAX_KRAFT_N, haelt der Motor an.
-// Up zieht (Kraft wird groesser), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
+// Up zieht (Kraft wird groesser, mit HANDFAHRT_UMGEKEHRT und ZUG_RICHTUNG 'l'), Down entlastet bzw. drueckt (Kraft wird kleiner): gesperrt ist nur die Richtung,
 // die die Kraft noch groesser machen wuerde. Gemessen wird ab dem Tarieren beim Programmstart (kraftRoh).
 // Am Endschalter haelt der Motor von selbst an (motor.cpp).
 void handfahrt() {
@@ -304,7 +316,8 @@ void handfahrt() {
     // Nur beim Einspannen unten (Zustand EINSPANNEN: oben eingespannt und genullt, unten noch nicht), sonst nie
     // (Wunsch 10.12.2026). Waehrend des Nullens auch nicht: die Probe soll dabei ruhig haengen.
     const bool erlaubt = zustand == Zustand::EINSPANNEN && eingabe.taraRest <= 0;
-    char wunsch = erlaubt ? bedienung::handfahrt() : 0;
+    const char taste = erlaubt ? bedienung::handfahrt() : 0;
+    char wunsch = tasteZuRichtung(taste);  // Motorrichtung
     // In Zugrichtung waechst die Kraft (Zug positiv), in die Gegenrichtung wird sie kleiner (Druck negativ)
     const bool inZugrichtung = wunsch == einstellung::ZUG_RICHTUNG;
     // Mit dem gefilterten und dem ungefilterten Wert: Der Filter (Median aus 5) laege 0.2 s zurueck. Ein Ausreisser haelt
@@ -325,7 +338,7 @@ void handfahrt() {
     if (faehrt) motor::stop();
     if (wunsch) {
         motor::start(wunsch, schrittPeriodeUs(einstellung::HANDFAHRT_MM_MIN));
-        std::printf("   Handfahrt %s\n", wunsch == 'r' ? "Up" : "Down");
+        std::printf("   Handfahrt %s\n", taste == 'r' ? "Up" : "Down");
     }
     faehrt = wunsch;
 }
@@ -353,7 +366,8 @@ bool einspannenFertig() {
         std::snprintf(text, sizeof text, "Probe hat nach dem Einspannen %.2f N (hoechstens %.1f N): mit %s entlasten",
                       werte.kraft(), einstellung::EINSPANNEN_MAX_KRAFT_N,
                       // Zug (Kraft > 0) gegen die Zugrichtung entlasten, Druck in Zugrichtung
-                      (werte.kraft() > 0) == (einstellung::ZUG_RICHTUNG == 'r') ? "Down" : "Up");
+                      tasterFuer(werte.kraft() > 0 ? (einstellung::ZUG_RICHTUNG == 'r' ? 'l' : 'r')
+                                                   : einstellung::ZUG_RICHTUNG));
         return meldungen::hinweis(text), false;
     }
     if (!eingabe.ungueltig.empty()) return meldungen::hinweis(eingabe.ungueltigText), false;

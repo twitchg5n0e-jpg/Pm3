@@ -5,7 +5,9 @@ Gemessen wird im entzerrten Bild aus kamera.py. Dort ist der Massstab fest, daru
 eigene Kalibrierung. Nur dass die Probe näher an der Kamera liegt als die Marker, gleicht kamera.TIEFEN_FAKTOR aus.
 
 Ablauf pro Probe:
-  1. Suchen:     in jedem Bild wird im ganzen Bild nach einem Linienpaar gesucht ("suche" / "gefunden")
+  1. Suchen:     in jedem Bild wird im ganzen Bild nach einem Linienpaar gesucht ("suche"). Ist eins
+                 gefunden, wird es gehalten und nur noch dieses verfolgt, bis es bestaetigt ist ("gefunden").
+                 Es wird nicht weiter nach anderen Paaren gesucht (erst wieder nach neu())
   2. bestaetigen(): der Benutzer sagt, das gefundene Paar ist richtig ("Probe gut sichtbar")
   3. Verfolgen:  ab jetzt wird nur noch dieses Paar von Bild zu Bild verfolgt ("verfolgt" / "verloren").
                  Ein anderes Paar wird nie übernommen, damit der Weg nicht plötzlich springt.
@@ -104,6 +106,10 @@ class Linienmessung:
         """
         try:
             self.paar, self.abstand_px = _linien.process_frame(entzerrt, self.tracker)
+            # Gefundenes Paar wird bis zur Bestaetigung gehalten: auch in einem Bild ohne Paar einzeichnen,
+            # damit der Benutzer weiter sieht, was er bestaetigt
+            if self.paar is None and self.status == "gefunden":
+                self.paar = self.tracker["pair"]
         except Exception as fehler:
             print("Fehler in der Linienerkennung:", fehler)
             self.paar, self.abstand_px = None, None
