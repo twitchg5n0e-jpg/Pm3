@@ -108,12 +108,13 @@
 
   /* Kamerabild */
   .bild { position: relative; overflow: hidden; border-radius: 10px; background: #000; }
-  .bild video { width: 100%; display: block; min-height: 180px; max-height: 50vh; object-fit: contain; }
+  .bild video { width: 100%; display: block; min-height: 180px; max-height: 42vh; object-fit: contain; }
   .kameraZeile { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
   .kameraZeile:not(:has(.linienbild:not([hidden]))) { grid-template-columns: 1fr; }   /* noch keine Linien: Video ganz breit */
   /* Vorschau vom Pi: entzerrtes Bild mit den gefundenen Linien */
   .linienbild { text-align: center; }
-  .linienbild img { width: 100%; border-radius: 10px; display: block; margin: 4px auto 0; background: #000; }
+  .linienbild img { max-width: 100%; max-height: 42vh; width: auto; border-radius: 10px; display: block; margin: 4px auto 0; background: #000; }
+  .knoepfe.oben { margin: 0 0 8px; }
   #kameraKarte h2 { margin-bottom: 6px; }
   .aufnahme { color: var(--rot); font-weight: 600; }
   .knoepfe { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
@@ -191,7 +192,7 @@
   <h2>Probe unten einspannen</h2>
   <p class="hinweis" id="einspannInfo"></p>
   <p class="hinweis" style="margin-top:8px"><b>2.</b> Mit Up / Down die untere Klemme an die Probe fahren und unten
-    einspannen. Up / Down gehen nur auf dieser Seite. Bis 3 N Zug oder Druck sind erlaubt (Handfahrt hält bei 15 N an). Kraft jetzt: <b id="einspannKraft">–</b> N</p>
+    einspannen. Up / Down gehen immer, ausser während des Tests. Nach dem Einspannen sind höchstens 3 N Zug oder Druck erlaubt. Kraft jetzt: <b id="einspannKraft">–</b> N</p>
   <button id="kameraAnsicht" style="width:100%; margin-top:8px">Unten eingespannt – Kamera-Ansicht</button>
   <p class="hinweis" id="einspannMeldung" style="color:var(--rot)"></p>
 </section>
@@ -199,6 +200,11 @@
 <!-- ===== Ansicht 3: Kamera (während des Tests klein neben «Stopp», siehe body.test im CSS) ===== -->
 <section class="karte" id="kameraKarte" data-ansicht="kamera messung">
   <h2>Kamera</h2>
+  <!-- Knoepfe oben: ohne Scrollen erreichbar, die Leiste unten verdeckt sie nicht -->
+  <div class="knoepfe oben">
+    <button id="kameraKnopf">Kamera an</button>
+    <button id="lichtKnopf" hidden>Licht</button>
+  </div>
   <!-- Live-Bild und gefundene Linien nebeneinander: alles ohne Scrollen sichtbar, das Handy bleibt ruhig -->
   <div class="kameraZeile">
     <div class="bild" id="bild">
@@ -213,10 +219,6 @@
   <p class="hinweis" id="info">Warte auf Marker...</p>
   <p class="hinweis" id="kameraInfo">Handy so hinstellen, dass die Probe im Bild ist.</p>
   <p class="hinweis" id="bildInfo">Ist die Probe gut zu sehen? Dann unten bestätigen.</p>
-  <div class="knoepfe">
-    <button id="kameraKnopf">Kamera an</button>
-    <button id="lichtKnopf" hidden>Licht</button>
-  </div>
 </section>
 
 <!-- ===== Ansicht 4: Test läuft ===== -->
@@ -443,7 +445,7 @@ function zeichne() {
   const bw = w - links - rechts, bh = h - oben - unten;
   // Achse waechst mit den Messwerten (nicht bis max. Dehnung: bei weichem TPU 600 %, der Anfang waere unlesbar)
   // Achse nach der geglätteten Kurve: ein Ausreisser soll sie nicht zusammendrücken (er wird abgeschnitten)
-  const xMax = Math.max(10, ...xWerte) * 1.1;
+  const xMax = Math.max(0.5, ...xWerte) * 1.1;   // ab 0.5 % mit den Messwerten wachsen (nicht fest bis 10 %)
   const yMax = Math.max(1, ...yWerte) * 1.1;
   const x = v => links + v / xMax * bw;
   const y = v => oben + bh - v / yMax * bh;
@@ -712,7 +714,7 @@ document.addEventListener('visibilitychange', async () => {
 
 // Licht (Taschenlampe) des Handys: geht mit der Kamera an, Knopf schaltet um,
 // nach dem Test geht es aus. licht = Wunsch des Benutzers für die Kamera-Ansicht.
-let licht = true;
+let licht = false;   // Standard aus (Wunsch 12.12.2026), der Knopf schaltet es ein
 function lichtMoeglich() {
   const track = kamera?.getVideoTracks()[0];
   return !!track?.getCapabilities?.().torch;
