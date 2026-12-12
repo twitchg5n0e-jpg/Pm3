@@ -63,8 +63,8 @@ quad_stress = a*strain_fit**2 + b*strain_fit + c
 plt.plot(strain, stress)
 plt.plot(strain_fit, lin_stress)
 plt.plot(strain_fit, quad_stress)
-plt.xlabel("Dehnung in %")
-plt.ylabel("Spannung in MPa")
+plt.xlabel("Strain [%]")
+plt.ylabel("Stress [MPa]")
 plt.show()
 
 

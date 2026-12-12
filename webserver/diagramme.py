@@ -4,6 +4,7 @@ CSV (schreibt C++): Zeile 1 L;B;T;Name, Zeile 2 L0 [mm];Breite [mm];Dicke [mm];N
 ab Zeile 5: counter;time [ms];deltaL [mm];force [N]
 Seite 1: Spannung–Dehnung mit E-Modul-Gerade (0,5 ... 5 %, mit R²) und Rm, daneben die Kennwerte
 Seite 2: die übrigen Diagramme (Kraft–Weg, Kraft–Zeit, Dehnung–Zeit, Spannung–Zeit)
+Beschriftung im PDF englisch (für den Anhang des Berichts), intern bleiben die deutschen Spaltennamen.
 """
 
 import io
@@ -24,6 +25,8 @@ E_VON_PROZENT, E_BIS_PROZENT = 0.5, 5.0      # Bereich für den E-Modul in % Deh
 FARBE_ROH = "#9DC3E6"                         # Messwerte ungeglättet (dünn, hell hinter der geglätteten Kurve)
 AUSREISSER_FENSTER = 7     # Ausreisser: Wert weicher als 3 x MAD vom Median der 7 Nachbarn ab -> durch den Median ersetzt
 GLAETTEN_FENSTER = 5       # danach gleitender Mittelwert über so viele Punkte (ungerade)
+# Englische Beschriftung der Spalten im PDF
+ENGLISCH = {"Zeit": "Time", "Weg": "Displacement", "Kraft": "Force", "Dehnung": "Strain", "Spannung": "Stress"}
 
 
 def zahl(text):
@@ -87,7 +90,7 @@ def csv_lesen(pfad):
         kopf = f.readline().strip().split(";")         # Zeile 2: Werte
     name = kopf[3] if len(kopf) > 3 and kopf[3] else pathlib.Path(pfad).stem
     if len(kopf) < 3 or not kopf[0]:                   # Vorkraft nie erreicht: kein Kopf, keine Daten
-        return {"PROBE": {"Prüfung": (name, "")}}, [], [], {}
+        return {"SPECIMEN": {"Test": (name, "")}}, [], [], {}
     L0, B, T = float(kopf[0]), float(kopf[1]), float(kopf[2])
 
     werte = np.loadtxt(pfad, delimiter=";", skiprows=4, ndmin=2)
@@ -109,14 +112,14 @@ def csv_lesen(pfad):
     roh = {"Zeit": list(zeit), "Weg": list(weg_roh), "Kraft": list(kraft_roh),
            "Dehnung": list(weg_roh / L0 * 100), "Spannung": list(kraft_roh / (B * T))}
 
-    probe = {"Prüfung": (name, ""), "Messlänge L0": (f"{L0:.3f}", "mm"),
-             "Breite": (f"{B:.2f}", "mm"), "Dicke": (f"{T:.2f}", "mm")}
+    probe = {"Test": (name, ""), "Gauge length L0": (f"{L0:.3f}", "mm"),
+             "Width": (f"{B:.2f}", "mm"), "Thickness": (f"{T:.2f}", "mm")}
     ergebnis = {}
     if len(kraft):
         i = int(np.argmax(kraft))
-        ergebnis["Fmax (geglättet)"] = (f"{kraft[i]:.1f}", "N")
-        ergebnis["Rm (geglättet)"] = (f"{spannung[i]:.2f}", "MPa")
-        ergebnis["Dehnung bei Fmax"] = (f"{dehnung[i]:.2f}", "%")
+        ergebnis["Fmax (smoothed)"] = (f"{kraft[i]:.1f}", "N")
+        ergebnis["Rm (smoothed)"] = (f"{spannung[i]:.2f}", "MPa")
+        ergebnis["Strain at Fmax"] = (f"{dehnung[i]:.2f}", "%")
    
 
     # E-Modul: lineare Regression im Bereich E_VON_PROZENT ... E_BIS_PROZENT
@@ -126,19 +129,19 @@ def csv_lesen(pfad):
         vorhersage = steigung * dehnung[maske] + achse
         ss_res = np.sum((spannung[maske] - vorhersage) ** 2)
         ss_tot = np.sum((spannung[maske] - np.mean(spannung[maske])) ** 2)
-        ergebnis["E-Modul"] = (f"{steigung * 100:.1f}", "MPa")      # MPa pro % -> MPa
-        ergebnis["E-Achsenabschnitt"] = (f"{achse:.4f}", "MPa")
+        ergebnis["Young's modulus E"] = (f"{steigung * 100:.1f}", "MPa")      # MPa pro % -> MPa
+        ergebnis["Intercept of E line"] = (f"{achse:.4f}", "MPa")
         ergebnis["R²"] = (f"{1 - ss_res / ss_tot:.4f}", "")
-    return {"PROBE": probe, "ERGEBNIS": ergebnis, "_roh": roh}, spalten, einheiten, daten
+    return {"SPECIMEN": probe, "RESULTS": ergebnis, "_roh": roh}, spalten, einheiten, daten
 
 
 def _achse(ax, daten, einheit, x, y, roh=None):
     if roh:   # ungeglättete Messwerte hell dahinter: man sieht, was die Glättung gemacht hat
-        ax.plot(roh[x], roh[y], color=FARBE_ROH, linewidth=0.8, label="Messwerte")
-    ax.plot(daten[x], daten[y], color=FARBE, linewidth=1.6, label="geglättet" if roh else None)
-    ax.set_xlabel(f"{x} [{einheit[x]}]")
-    ax.set_ylabel(f"{y} [{einheit[y]}]")
-    ax.set_title(f"{y}–{x}", fontweight="bold")
+        ax.plot(roh[x], roh[y], color=FARBE_ROH, linewidth=0.8, label="Measured")
+    ax.plot(daten[x], daten[y], color=FARBE, linewidth=1.6, label="Smoothed" if roh else None)
+    ax.set_xlabel(f"{ENGLISCH[x]} [{einheit[x]}]")
+    ax.set_ylabel(f"{ENGLISCH[y]} [{einheit[y]}]")
+    ax.set_title(f"{ENGLISCH[y]}–{ENGLISCH[x]}", fontweight="bold")
     ax.grid(True, alpha=0.3)
     ax.margins(x=0.02)
 
@@ -148,10 +151,10 @@ def pdf(pfad_csv):
     bloecke, spalten, einheiten, daten = csv_lesen(pfad_csv)
     roh = bloecke.pop("_roh", None)
     einheit = dict(zip(spalten, einheiten))
-    ergebnis = bloecke.get("ERGEBNIS", {})
-    probe = bloecke.get("PROBE", {})
+    ergebnis = bloecke.get("RESULTS", {})
+    probe = bloecke.get("SPECIMEN", {})
     wert = lambda name: zahl(ergebnis.get(name, ("",))[0])   # noqa: E731
-    titel = probe.get("Prüfung", (pathlib.Path(pfad_csv).stem,))[0]
+    titel = probe.get("Test", (pathlib.Path(pfad_csv).stem,))[0]
 
     puffer = io.BytesIO()
     with PdfPages(puffer) as seiten:
@@ -160,10 +163,10 @@ def pdf(pfad_csv):
             fig = Figure(figsize=(11.69, 8.27))   # A4 quer
             ax = fig.add_axes([0.07, 0.1, 0.62, 0.78])
             _achse(ax, daten, einheit, "Dehnung", "Spannung", roh)
-            ax.set_title("Spannung–Dehnung", fontweight="bold")
+            ax.set_title("Stress–Strain", fontweight="bold")
             eps_max = max(e for e in daten["Dehnung"] if e is not None)
             sig_max = max(s for s in daten["Spannung"] if s is not None)
-            e_modul, achse = wert("E-Modul"), wert("E-Achsenabschnitt")            
+            e_modul, achse = wert("Young's modulus E"), wert("Intercept of E line")
             if e_modul:   # E-Modul-Gerade über den Bereich der Regression (Dehnung in %, darum /100)
                 x = [E_VON_PROZENT, min(E_BIS_PROZENT, eps_max)]
                 y = [e_modul / 100 * xi + achse for xi in x]
@@ -176,14 +179,14 @@ def pdf(pfad_csv):
 
             # Kennwerte und Probe als Text rechts daneben (alles, was in der CSV steht)
             text = []
-            for block in ("PROBE", "EINSTELLUNGEN", "ERGEBNIS"):
+            for block in ("SPECIMEN", "SETTINGS", "RESULTS"):
                 if block in bloecke:
                     text.append(block)
                     text += [f"  {n}: {w} {e}".rstrip() for n, (w, e) in bloecke[block].items()]
                     text.append("")
-            text.append(f"Messpunkte: {len(daten['Dehnung'])}")
+            text.append(f"Data points: {len(daten['Dehnung'])}")
             fig.text(0.72, 0.88, "\n".join(text), va="top", fontsize=7.5, family="monospace")
-            fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
+            fig.suptitle(f"Tensile test – {titel}", fontsize=14, fontweight="bold")
             seiten.savefig(fig)
 
         # ---------- Seite 2: weitere Diagramme ----------
@@ -197,17 +200,17 @@ def pdf(pfad_csv):
                 _achse(ax, daten, einheit, x, y, roh)
             for ax in list(achsen.flat)[len(vorhanden):]:
                 ax.axis("off")
-            fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
+            fig.suptitle(f"Tensile test – {titel}", fontsize=14, fontweight="bold")
             fig.tight_layout(rect=(0, 0, 1, 0.95))
             seiten.savefig(fig)
 
         # Keine Messpunkte (z. B. im Vorlauf gestoppt): sonst entstünde ein leeres PDF mit 0 Bytes
         if seiten.get_pagecount() == 0:
             fig = Figure(figsize=(11.69, 8.27))
-            fig.text(0.5, 0.55, "Keine Messpunkte", ha="center", fontsize=20, fontweight="bold")
-            ende = ergebnis.get("Ende", ("",))[0]
-            fig.text(0.5, 0.45, f"Ende: {ende}" if ende else "", ha="center", fontsize=12)
-            fig.suptitle(f"Zugprüfung – {titel}", fontsize=14, fontweight="bold")
+            fig.text(0.5, 0.55, "No data points", ha="center", fontsize=20, fontweight="bold")
+            ende = ergebnis.get("End", ("",))[0]
+            fig.text(0.5, 0.45, f"End: {ende}" if ende else "", ha="center", fontsize=12)
+            fig.suptitle(f"Tensile test – {titel}", fontsize=14, fontweight="bold")
             seiten.savefig(fig)
     return puffer.getvalue()
 
