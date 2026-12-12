@@ -21,7 +21,7 @@ std::optional<std::string> fehlerPruefen(const Befehl& befehl);
 // LEDs passend zum Zustand schalten
 void ledsSetzen();
 // Taster Up / Down: Klemme von Hand fahren, solange gedrueckt. In jedem Zustand ausser waehrend des Tests und bei
-// einem Fehler. Hoechstens HANDFAHRT_MAX_KRAFT_N.
+// einem Fehler. Kraftgrenze HANDFAHRT_MAX_KRAFT_N (0 = aus).
 void handfahrt();
 
 // Meldet (Terminal und Handy), wenn ein Endschalter betaetigt wird: einmal pro Druck

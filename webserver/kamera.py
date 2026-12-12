@@ -28,7 +28,9 @@ AUSSEN_MM = ARUCO_LUECKE_MM + 2 * ARUCO_GROESSE_MM   # Aussenkante bis Aussenkan
 #   Beispiel: 250 mm und 5 mm -> 245 / 250 = 0.98
 # Oder ausmessen: bekannten Abstand (z. B. Linien mit Schieblehre) durch den angezeigten teilen.
 # Die Dehnung in % ändert sich dadurch nicht (Weg und Messlänge werden gleich skaliert), nur die Werte in mm.
-TIEFEN_FAKTOR = 1.0
+# Gemessen am Pruefstand (12.12.2026): Linien mit Schieblehre 69 mm auseinander, im entzerrten Bild 871 Pixel
+# (= 87.1 mm ohne Faktor) -> 69 / 87.1 = 0.792.
+TIEFEN_FAKTOR = 69.0 / 87.1
 
 PIXEL_PRO_MM = 10            # Auflösung des entzerrten Bildes (mehr = genauer, aber langsamer)
 ZIEL_GROESSE = AUSSEN_MM * PIXEL_PRO_MM             # Seitenlänge des entzerrten Bildes = 900 Pixel

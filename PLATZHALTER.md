@@ -31,7 +31,7 @@ müssen mindestens die Punkte 1 und 2 bestimmt werden, sonst stimmen Kraft und F
 | Überlast | `einstellungen.hpp` `UEBERLAST_N` | 1000 N | Auf die Nennlast der Wägezelle setzen (mit Reserve darunter). Der HX711 selbst stösst mit dem jetzigen Faktor erst bei ca. 4300 N an. TPU braucht unter 100 N. |
 | HX711-Messrate | Hardware: RATE-Pin des HX711 | 10 Werte/s (RATE auf GND) | Mit RATE auf VCC wären es 80/s. Dann `HX711_TIMEOUT_MS` (`pins.hpp`) und `MESSFREQUENZ_HZ` (`einstellungen.hpp`) anpassen. |
 | Marker-Vorlage | `webserver/kamera.py` `ARUCO_GROESSE_MM`, `ARUCO_LUECKE_MM` | Marker 30 mm, Lücke 30 mm | Die gedruckten Marker nachmessen. Stimmt das Verhältnis nicht, stimmt der Linienabstand in mm nicht. |
-| Tiefen-Faktor | `webserver/kamera.py` `TIEFEN_FAKTOR` | 1.0 (Probe in der Ebene der Marker) | Die Probe liegt vor den Markern und wirkt darum grösser. Bekannten Linienabstand durch den angezeigten teilen, oder (Kamera-Abstand − Vorstand) / Kamera-Abstand. |
+| Tiefen-Faktor | `webserver/kamera.py` `TIEFEN_FAKTOR` | **0.792** (12.12.2026: 69 mm gemessen, 871 px angezeigt) | Bei anderem Abstand Handy–Probe neu messen. Ändert nur die mm-Werte, nicht die Dehnung in %. |
 
 ## Verdrahtung und Einrichtung (offen)
 

@@ -342,9 +342,9 @@ void handfahrt() {
     static double betragBeimStart = 0;
     const double betrag = std::fabs(werte.kraft());
     const double grenze = einstellung::HANDFAHRT_MAX_KRAFT_N;
-    if (betrag < 0.8 * grenze) gesperrteRichtung = 0;
+    if (grenze <= 0 || betrag < 0.8 * grenze) gesperrteRichtung = 0;  // grenze 0 = Begrenzung aus
     const bool waechst = betragBeimStart < grenze || betrag > betragBeimStart + 0.5;
-    if (betrag >= grenze && faehrt && gesperrteRichtung != faehrt && waechst) {
+    if (grenze > 0 && betrag >= grenze && faehrt && gesperrteRichtung != faehrt && waechst) {
         gesperrteRichtung = faehrt;  // in dieser Richtung ist die Kraft gerade ueber die Grenze gestiegen
         char text[120];
         std::snprintf(text, sizeof text, "Handfahrt angehalten: Kraft %.1f N (Grenze %.0f N), nur noch %s faehrt",

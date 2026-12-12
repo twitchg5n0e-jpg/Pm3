@@ -25,9 +25,9 @@ constexpr bool HANDFAHRT_UMGEKEHRT = false;       // true = Taster Up / Down ver
                                                   // (Wunsch 12.12.2026: beim Einspannen fuhr die Klemme falsch herum).
                                                   // Gilt nur hier, nicht im Motortest (werkzeuge/motor_tasten)
 constexpr double HANDFAHRT_MM_MIN = 30;           // Geschwindigkeit beim Fahren mit den Tastern Up / Down
-constexpr double HANDFAHRT_MAX_KRAFT_N = 15;      // Handfahrt haelt an, sobald die Waegezelle so viel Kraft misst (Zug
-                                                  // oder Druck, ab dem Nullen). Weiter geht es dann nur in die entlastende
-                                                  // Richtung
+constexpr double HANDFAHRT_MAX_KRAFT_N = 0;       // > 0: Handfahrt haelt an, sobald |Kraft| so gross wird, und sperrt nur
+                                                  // diese Richtung. 0 = aus (12.12.2026: auf Wunsch ausgeschaltet;
+                                                  // es gelten nur noch Endschalter und UEBERLAST_N)
 constexpr double ENDSCHALTER_RUECKZUG_MM = 1.0;    // Endschalter erreicht: so weit faehrt der Motor zurueck (Schalter frei)
 constexpr double ENDSCHALTER_RUECKZUG_MM_MIN = 60; // ... mit dieser Geschwindigkeit (1 mm dauert 1 s)
 constexpr int ENDSCHALTER_TASTER_SPERRE_MS = 2000; // ... und so lange nach dem Erreichen fahren die Taster Up / Down nicht
