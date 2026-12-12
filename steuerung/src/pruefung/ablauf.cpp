@@ -292,14 +292,15 @@ void herunterfahrenPruefen() {
 void endschalterMelden() {
     // Nur beim Betaetigen melden (Flanke frei -> gedrueckt), nicht solange er gedrueckt bleibt
     static bool obenVorher = false, untenVorher = false;
-    const bool oben = endschalter::rechts(), unten = endschalter::links();
+    // oben = GPIO 20 = links (Zugrichtung), unten = GPIO 21 = rechts (siehe pins.hpp)
+    const bool oben = endschalter::links(), unten = endschalter::rechts();
     char text[80];
     if (oben && !obenVorher) {
-        std::snprintf(text, sizeof text, "Endschalter oben betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_RECHTS);
+        std::snprintf(text, sizeof text, "Endschalter oben betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_LINKS);
         meldungen::ereignis(text);
     }
     if (unten && !untenVorher) {
-        std::snprintf(text, sizeof text, "Endschalter unten betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_LINKS);
+        std::snprintf(text, sizeof text, "Endschalter unten betaetigt (GPIO %u)", pins::PIN_ENDSCHALTER_RECHTS);
         meldungen::ereignis(text);
     }
     obenVorher = oben;

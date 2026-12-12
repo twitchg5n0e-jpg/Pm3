@@ -77,8 +77,8 @@ Motor aus. Strom höchstens ca. 1.8 A ohne Kühlkörper, maximal 3 A.
 
 | Endschalter | Im Code | GPIO | Pin | Bemerkung |
 | --- | --- | ---: | ---: | --- |
-| oben | `rechts` | 20 | 38 | betätigt = LOW, interner Pull-up |
-| unten | `links` | 21 | 40 | betätigt = LOW, interner Pull-up |
+| oben | `links` | 20 | 38 | Ende in Zugrichtung (maximal ausgezogen). Betätigt = LOW, interner Pull-up |
+| unten | `rechts` | 21 | 40 | Ende gegen die Zugrichtung. Betätigt = LOW, interner Pull-up |
 
 VCC der Module an 3.3 V.
 

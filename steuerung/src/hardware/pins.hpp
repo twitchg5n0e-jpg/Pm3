@@ -15,8 +15,8 @@
 //   GPIO 12 -> Pin 32   LED blau
 //   GPIO 13 -> Pin 33   AMIS-30543 DO  (SPI, Treiber -> Pi)
 //   GPIO 17 -> Pin 11   AMIS-30543 NXT (Schritt)
-//   GPIO 20 -> Pin 38   Endschalter oben  (im Code "rechts")
-//   GPIO 21 -> Pin 40   Endschalter unten (im Code "links")
+//   GPIO 20 -> Pin 38   Endschalter oben  (im Code "links": Ende in Zugrichtung, max. ausgezogen)
+//   GPIO 21 -> Pin 40   Endschalter unten (im Code "rechts": Ende gegen die Zugrichtung)
 //   GPIO 22 -> Pin 15   AMIS-30543 ERR
 //   GPIO 23 -> Pin 16   HX711 DOUT
 //   GPIO 24 -> Pin 18   HX711 PD_SCK
@@ -79,8 +79,11 @@ constexpr unsigned MOTOR_STROM_MA = 1000;
 // !!! Am Modul pruefen: gibt es betaetigt HIGH aus, loest der Endschalter nicht aus !!!
 // ---------------------------------------------------------------------------------------------
 
-constexpr unsigned PIN_ENDSCHALTER_RECHTS = 20;  // END-oben:  wird erreicht, wenn der Motor rechts dreht
-constexpr unsigned PIN_ENDSCHALTER_LINKS  = 21;  // END-unten: wird erreicht, wenn der Motor links dreht
+// Welcher Endschalter wird in welcher Drehrichtung erreicht? Am Pruefstand bestimmt (12.12.2026): beim Ziehen
+// (ZUG_RICHTUNG 'l') kommt der Endschalter oben (GPIO 20), also gehoert er zu "links". Vertauscht ueberwacht der
+// Motor beim Ziehen den falschen Endschalter und faehrt ueber das Ende hinaus.
+constexpr unsigned PIN_ENDSCHALTER_RECHTS = 21;  // END-unten: wird erreicht, wenn der Motor rechts dreht
+constexpr unsigned PIN_ENDSCHALTER_LINKS  = 20;  // END-oben:  wird erreicht, wenn der Motor links dreht (Zug)
 
 // ---------------------------------------------------------------------------------------------
 // Bedienelemente: 4 LEDs, Schluesselschalter, Not-Aus
@@ -107,8 +110,8 @@ constexpr bool NOTAUS_VORHANDEN = false;     // true = zusaetzlich an diesem GPI
 
 // Taster Up / Down: Klemme von Hand fahren, solange der Taster gedrueckt ist (nicht waehrend eines Tests).
 // Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrueckt = HIGH. Nicht verdrahtet = nie gedrueckt.
-constexpr unsigned PIN_TASTER_UP   = 9;   // faehrt wie "rechts" (Richtung Endschalter oben)
-constexpr unsigned PIN_TASTER_DOWN = 11;  // faehrt wie "links"  (Richtung Endschalter unten)
+constexpr unsigned PIN_TASTER_UP   = 9;   // Richtung: siehe HANDFAHRT_UMGEKEHRT in einstellungen.hpp
+constexpr unsigned PIN_TASTER_DOWN = 11;
 
 // Taster Start: startet den Test (wie der Befehl "start"). Verdrahtet wie Up / Down: 3.3 V -> Taster -> GPIO.
 constexpr unsigned PIN_TASTER_START = 10;

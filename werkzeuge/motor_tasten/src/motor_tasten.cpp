@@ -38,7 +38,7 @@ constexpr int STEP = 17, DIR = 27, FAULT = 22;
 constexpr int CLR = 4;                        // AMIS-30543 CLR (Pi-Pin 7): HIGH = Reset, im Betrieb LOW
 constexpr int TASTER_UP = 9, TASTER_DOWN = 11;
 constexpr int HX_DOUT = 23, HX_SCK = 24;      // HX711 (Dehnmessstreifen)
-constexpr int END_RECHTS = 20, END_LINKS = 21; // Endschalter oben / unten, interner Pull-up: betätigt = LOW
+constexpr int END_RECHTS = 21, END_LINKS = 20; // wie pins.hpp: rechts -> unten (GPIO 21), links = Zug -> oben (GPIO 20)
 
 // ---------------- Einstellungen ----------------
 constexpr int DIR_HOCH = 0;               // fährt der Motor falsch herum? -> umdrehen (10.12.2026: 0, wie DIR_RECHTS)
