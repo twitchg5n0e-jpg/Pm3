@@ -176,7 +176,7 @@
   <input type="hidden" id="farbe" value="">
   <!-- Prüfgeschwindigkeit und Stopp sind fest (PRUEFGESCHWINDIGKEIT, so weit wie der Prüfstand fahren kann) -->
   <p class="hinweis" style="margin-top:12px">Querschnitt A = <b id="flaeche">20.00</b> mm² · <b id="vAnzeige">5</b> mm/min ·
-    Stopp bei <b id="maxDehnungAnzeige">10</b> % Dehnung (Kamera), spätestens nach <b id="stoppWeg">0</b> mm Motorweg (<b id="stoppSchritte">0</b> Schritte)</p>
+    Stopp nach <b id="stoppWeg">0</b> mm Motorweg (<b id="maxDehnungAnzeige">10</b> % der Probenlänge, <b id="stoppSchritte">0</b> Schritte)</p>
   <p class="hinweis" style="margin-top:14px"><b>1.</b> Probe oben einspannen, unten noch lose hängen lassen.
     Dann wird der Kraftsensor genullt (Gewicht der Probe abgezogen).</p>
   <button id="obenEingespannt" style="width:100%; margin-top:8px">Oben eingespannt – Kraft nullen</button>
@@ -264,9 +264,7 @@ const PARAM = new URLSearchParams(location.search);
 const DEMO = PARAM.has('demo');            // index.html?demo          -> ohne Pi testen
 const NUR_ANSICHT = PARAM.get('ansicht');  // index.html?ansicht=ende  -> eine Ansicht fest anzeigen
 const VORKRAFT_N = 1;                      // ab dieser Kraft zaehlt die Dehnung
-const STOPP_DEHNUNG_PROZENT = 10;          // Test hoert bei so viel Dehnung auf (Kamera, wie auf dem Handy angezeigt, in %)
-const FAHRWEG_FAKTOR = 2;                  // Sicherheit: spaetestens nach so viel mal STOPP_DEHNUNG_PROZENT der Probenlaenge
-                                           // Motorweg (z. B. wenn die Kamera weniger Dehnung sieht, Probe rutscht)
+const STOPP_DEHNUNG_PROZENT = 10;          // Test hoert nach so viel Motorweg auf, in % der Probenlaenge (PLA reisst vorher)
 const PRUEFGESCHWINDIGKEIT = 10;           // mm/min, fest (10.12.2026: fuer den E-Modul reicht das, 150-mm-Probe
                                            // bis 10 % Motorweg in 1.5 min, ca. 900 Punkte; Waegezelle 10 Werte/s)
 // Max. Dehnung wird aus der Probenlaenge berechnet: so weit, wie der Pruefstand fahren kann.
@@ -293,11 +291,10 @@ function probe() {
   const b = parseFloat($('breite').value) || 0;
   const d = parseFloat($('dicke').value) || 0;
   const maxProzent = maxDehnungAuto(L);   // so weit, wie der Pruefstand fahren kann
-  // Stopp bei STOPP_DEHNUNG_PROZENT Dehnung der Kamera (12.12.2026: der Motorweg allein stoppte bei 5 % schon bei
-  // 3.36 % Dehnung, weil Klemmen, Rahmen und Probe ausserhalb der Linien mitgedehnt werden). Der Motorweg ist nur
-  // die Sicherheitsgrenze: FAHRWEG_FAKTOR mal so viel, nie weiter als bis vor den Endschalter.
+  // Stopp ueber den Motorweg: Dehnung bezogen auf die Probenlaenge, nie weiter als bis vor den Endschalter
+  // Fest: Stopp nach dem Motorweg für STOPP_DEHNUNG_PROZENT der Probenlänge (Motorschritte, nicht die Kamera)
   const stoppProzent = Math.min(STOPP_DEHNUNG_PROZENT, maxProzent);
-  const fahrweg = Math.min(L * stoppProzent * FAHRWEG_FAKTOR / 100, Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
+  const fahrweg = Math.min(L * stoppProzent / 100, Math.max(0, KLEMMEN_ABSTAND_MAX_MM - RESERVE_MM - L));
   return { L, b, d, A: b * d, maxProzent, stoppProzent, fahrweg, maxWegMm: fahrweg };
 }
 // Max. Dehnung, bis zu der der Pruefstand fahren kann, wenn die Probe mit der Laenge L eingespannt ist (ganze %)
@@ -898,9 +895,9 @@ function eingabeSenden() {
   befehl('set name ' + testName().replace(/\s+/g, '_'));
   befehl(`set probe ${p.L} ${p.b} ${p.d}`);
   befehl('set material ' + material().replace(/\s+/g, '_'));
-  // Stopp bei der Dehnung der Kamera (bezogen auf die Messlaenge L0, wie angezeigt). Der Fahrweg (Motorschritte, ab
-  // der Vorkraft gezaehlt) ist nur die Sicherheitsgrenze, hoechstens bis vor den Endschalter
-  befehl('set maxdehnung ' + p.stoppProzent);
+  // Stopp nur ueber die Motorschritte (Fahrweg = STOPP_DEHNUNG_PROZENT der Probenlaenge, hoechstens bis vor den
+  // Endschalter). Die Kamera misst die Dehnung, stoppt aber nicht (maxdehnung 0)
+  befehl('set maxdehnung 0');
   befehl('set fahrweg ' + p.fahrweg.toFixed(3));
   befehl('set farbe ' + farbe());
   // Feste Geschwindigkeit PRUEFGESCHWINDIGKEIT, den ganzen Test gleich (egeschwindigkeit 0 = kein langsamer
@@ -1012,7 +1009,7 @@ function demoBefehl(text) {
       const e = weg / p.L;
       const kraft = p.A * 60 * (1 - Math.exp(-e * 25)) * (e > 0.3 ? Math.max(0, 1 - (e - 0.3) * 8) : 1);
       zeigeStatus({ zustand: 'PRUEFUNG', kraft, weg });
-      if (e * 100 >= p.stoppProzent || weg >= p.maxWegMm || (e > 0.3 && kraft < max.kraft * 0.5)) demoBefehl('stopp');
+      if (weg >= p.maxWegMm || (e > 0.3 && kraft < max.kraft * 0.5)) demoBefehl('stopp');
     }, 50);
   } else if (text === 'stopp') {
     clearInterval(demoTimer);
