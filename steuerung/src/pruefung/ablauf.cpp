@@ -312,9 +312,10 @@ void endschalterMelden() {
 // Am Endschalter haelt der Motor von selbst an (motor.cpp).
 void handfahrt() {
     static char faehrt = 0;        // Richtung, in die gerade von Hand gefahren wird, 0 = nicht
-    // Nur beim Einspannen unten (Zustand EINSPANNEN: oben eingespannt und genullt, unten noch nicht), sonst nie
-    // (Wunsch 10.12.2026). Waehrend des Nullens auch nicht: die Probe soll dabei ruhig haengen.
-    const bool erlaubt = zustand == Zustand::EINSPANNEN && eingabe.taraRest <= 0;
+    // Immer, ausser waehrend des Tests (Wunsch 12.12.2026). Waehrend des Nullens (ca. 1 s) auch nicht: die Probe soll
+    // dabei ruhig haengen, sonst stimmt der Nullpunkt nicht.
+    const bool imTest = zustand == Zustand::NULLEN || zustand == Zustand::PRUEFUNG || zustand == Zustand::AUSWERTEN;
+    const bool erlaubt = !imTest && eingabe.taraRest <= 0;
     // Nach einem Endschalter: Motor faehrt selbst zurueck, die Taster sind ENDSCHALTER_TASTER_SPERRE_MS gesperrt.
     // motor::stop() hier nicht aufrufen, sonst wuerde die Rueckfahrt abgebrochen.
     // Wer waehrend der Sperre einen Taster haelt, muss ihn danach einmal loslassen: sonst fuehre er alle 2 s erneut

@@ -102,7 +102,7 @@ Taster zwischen 3.3 V und GPIO, interner Pull-down. Gedrückt = HIGH.
 
 | Taster | GPIO | Pin | Funktion |
 | --- | ---: | ---: | --- |
-| Up | 9 | 21 | Klemme fährt nach oben, solange gedrückt. Immer, ausser während des Tests und bei einem Fehler. Hält bei 5 N an |
+| Up | 9 | 21 | Klemme fährt, solange gedrückt. Immer, ausser während des Tests und während des Nullens (ca. 1 s). Keine Kraftgrenze, nur Endschalter und Überlast |
 | Down | 11 | 23 | Klemme fährt nach unten, solange gedrückt. Gleich wie Up |
 | Start | 10 | 19 | startet den Test, genau wie der Knopf «Test starten» auf dem Handy |
 | Up + Down | 9 + 11 | 21 + 23 | **beide 3 s halten: Pi herunterfahren**. Nur vor dem Test (BEREIT) oder danach (ENDE, FEHLER). Beim Halten blinken alle LEDs |
