@@ -198,7 +198,16 @@ namespace motor {
 void start(char richtung, double periodeUs) {
     stop();
     if (periodeUs < pins::SCHRITT_PERIODE_MIN_US) periodeUs = pins::SCHRITT_PERIODE_MIN_US;  // nie zu schnell
-    if (!eingeschaltet) { einschalten(); eingeschaltet = true; }
+    if (!eingeschaltet) {
+        einschalten();
+        eingeschaltet = true;
+    } else if (lesen(CR2) != MOTEN) {
+        // Fehlten die 24 V (Not-Aus, Schluesselschalter), hat sich der AMIS-30543 zurueckgesetzt: Motor aus, alle
+        // Einstellungen weg. Vor jedem Start pruefen und dann neu einschalten, sonst drehte er erst nach einem
+        // Neustart des Programms wieder.
+        std::puts("AMIS-30543 war ausgeschaltet (24 V weg?): wird neu eingeschaltet");
+        einschalten();
+    }
     wegenFault = false;
     sollLaufen = true;
     motorThread = std::thread(schleife, richtung, periodeUs);
