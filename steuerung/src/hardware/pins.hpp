@@ -144,12 +144,16 @@ constexpr unsigned HX711_VERWERFEN_NACH_NEUSTART = 0;
 //   F  = Kraft in N
 // ANNAHME: x ist in mV. War x bei der Kalibrierung etwas anderes, nur HX711_MV_PRO_COUNT anpassen
 // (x = Rohwert direkt: HX711_MV_PRO_COUNT = 1).
-constexpr double WAEGEZELLE_N_PRO_MV = -256.39;   // Steigung der Kalibrierformel (N pro mV)
+// Mit Gewichten nachgemessen (12.12.2026): 2.2 kg (21.58 N) zeigte 16.5 N, 0.54 kg (5.30 N) zeigte 4.4 N.
+// Beide passen zu Steigung 1.346 (+ 0.62 N Versatz, vermutlich Haken ca. 63 g; der Versatz faellt beim Nullen weg).
+// -> -256.39 * 1.3458 = -345.06 N/mV. Bei weiteren Gewichten: neu = alt * (Soll / Angezeigt), aus der Steigung.
+constexpr double WAEGEZELLE_KORREKTUR = 1.3458;   // aus den Gewichten oben
+constexpr double WAEGEZELLE_N_PRO_MV = -256.39 * WAEGEZELLE_KORREKTUR;   // Steigung (N pro mV), ca. -345.06
 // Gleiche Werte wie in dms.cpp, mit denen die Formel gemessen wurde (HX711_AVDD_V = HX_AVDD, Kanal A).
 constexpr double HX711_AVDD_V = 4.3;              // analoge Speisung des HX711 (V)
 constexpr double HX711_VERSTAERKUNG = 128;        // passt zu HX711_TAKTE = 25
 constexpr double HX711_MV_PRO_COUNT = 0.5 * HX711_AVDD_V / HX711_VERSTAERKUNG * 1000.0 / 8388608.0;  // ca. 2.0e-6 mV
-// Daraus N pro Rohwert (ca. -5.13e-4 N): Vollausschlag des HX711 (16.8 mV) = ca. 4300 N
+// Daraus N pro Rohwert (ca. -6.91e-4 N): Vollausschlag des HX711 (16.8 mV) = ca. 5800 N
 constexpr double WAEGEZELLE_FAKTOR_N = WAEGEZELLE_N_PRO_MV * HX711_MV_PRO_COUNT;
 // Anzahl Messwerte fuer den gleitenden Mittelwert (1 = kein Mittelwert).
 // Jeder weitere Wert verzoegert die Kraft um 50 ms gegenueber der Kamera (bei 10 Werten/s). Bei 4 Werten

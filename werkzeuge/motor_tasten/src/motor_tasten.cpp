@@ -60,7 +60,7 @@ constexpr int SPI_SCLK = 5, SPI_SDI = 6, SPI_SDO = 13, SPI_SCS = 26;
 constexpr bool   DMS_AKTIV      = true;
 // Kalibrierformel F = -256.39 * (x - x0), x = Brueckenspannung in mV (wie pins.hpp):
 // N pro Count = -256.39 N/mV * (0.5 * 4.3 V / 128 * 1000 / 2^23) mV/Count
-constexpr double DMS_FAKTOR     = -256.39 * (0.5 * 4.3 / 128 * 1000.0 / 8388608.0);  // Counts -> N
+constexpr double DMS_FAKTOR     = -256.39 * 1.3458 * (0.5 * 4.3 / 128 * 1000.0 / 8388608.0);  // Counts -> N (wie pins.hpp, mit Gewichten korrigiert 12.12.2026)
 constexpr int    DMS_AUSGABE_MS = 0;     // 0 = jeden Messwert ausgeben, sonst Mindestabstand in ms
 
 // ============================================================================
