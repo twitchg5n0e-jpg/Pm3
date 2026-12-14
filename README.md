@@ -26,6 +26,10 @@ Danach im Projektordner:
 ./start.sh          # am Prüfstand (Raspberry Pi 4)
 ```
 
+**Automatisch beim Hochfahren:** Auf dem Pi läuft `start.sh` als Dienst `pruefstand` (Datei `pruefstand.service`,
+dort steht auch, wie man ihn einrichtet). Dann nicht zusätzlich `./start.sh` starten, sondern:
+`sudo systemctl stop|start|restart pruefstand`, Ausgabe mit `journalctl -u pruefstand -f`.
+
 Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung bestätigen.
 
 - **Beenden:** `Ctrl+C` (oder `kill` auf `start.sh`). Ein laufender Test wird noch gespeichert.
@@ -37,6 +41,7 @@ Dann am Handy `https://<IP des Pi>:8443` öffnen und die Zertifikatswarnung best
 ```
 Pm3/
 ├── start.sh                 baut alles, legt beim ersten Start venv/ und Zertifikat an, startet Webserver und Steuerung
+├── pruefstand.service       startet start.sh automatisch beim Hochfahren (systemd)
 ├── README.md                diese Datei
 ├── PLATZHALTER.md           geschätzte Werte und offene TODOs
 │

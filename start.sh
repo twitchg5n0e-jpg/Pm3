@@ -14,9 +14,13 @@ if command -v cmake >/dev/null; then
     cmake -S steuerung -B steuerung/build
     cmake --build steuerung/build -j --target "$PROGRAMM"
 else
+    # Nur neu bauen, wenn sich am Code etwas geaendert hat (spart beim Hochfahren ca. 1 min)
     mkdir -p steuerung/build
-    g++ -std=c++17 -O2 -Wall -Wextra -pthread -Isteuerung/src \
-        $(find steuerung/src -name '*.cpp') -o "steuerung/build/$PROGRAMM"
+    if [ ! -x "steuerung/build/$PROGRAMM" ] || \
+       [ -n "$(find steuerung/src -newer "steuerung/build/$PROGRAMM" \( -name '*.cpp' -o -name '*.hpp' \) | head -1)" ]; then
+        g++ -std=c++17 -O2 -Wall -Wextra -pthread -Isteuerung/src \
+            $(find steuerung/src -name '*.cpp') -o "steuerung/build/$PROGRAMM"
+    fi
 fi
 
 # --- 2. Python-Umgebung (beim ersten Mal und wenn sich LineDetection/requirements.txt geaendert hat) ---
