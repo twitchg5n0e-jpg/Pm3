@@ -36,7 +36,7 @@ STRICH_MM = 1.5                # Breite der Markierung
 STRICH_LAENGE_MM = 10.0
 PROBE_BREITE_MM = 12.0
 
-# Grenzen, ab denen ein Fall als FEHLER gilt (um). Das E-Modul-Fenster ist bei L0 = 20 mm 40 um gross.
+# Grenzen, ab denen ein Fall als FEHLER gilt (um). Das E-Modul-Fenster (0.5 ... 5 %) ist bei L0 = 20 mm 900 um gross.
 # MAX_FEHLER_UM gilt fuer das schlechteste EINZELNE Bild (also inklusive Rauschen); bei sehr stark
 # verrauschten Bildern liegt das um 5.5 um.
 MAX_FEHLER_UM = 6.0

@@ -48,9 +48,10 @@ constexpr int KRAFT_GUELTIG_MS = 250;             // ein Kraftwert ist so lange 
                                                   // Aelter: kein Messpunkt (sonst stuende ein alter Wert in der CSV)
 constexpr int WAEGEZELLE_AUSFALL_MS = 1000;       // so lange kein Kraftwert -> Fehler
 constexpr double UEBERLAST_N = 1000;              // mehr Kraft -> Fehler
-constexpr double E_MODUL_BIS_PROZENT = 0.25;      // bis zu dieser Dehnung wird mit der E-Modul-Geschwindigkeit gefahren
-constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den 0.25 % Dehnung
-                                                  // der Probenlaenge braucht, immer noch keine 0.25 %, wird trotzdem
+constexpr double E_MODUL_BIS_PROZENT = 5.0;       // bis zu dieser Dehnung wird mit der E-Modul-Geschwindigkeit gefahren
+                                                  // (E-Modul-Fenster 0.5 ... 5 %, weicher Kunststoff, 15.12.2026)
+constexpr double E_MODUL_WEG_FAKTOR = 3;          // Sieht die Kamera nach so viel mal dem Weg, den E_MODUL_BIS_PROZENT
+                                                  // der Probenlaenge braucht, immer noch nicht so viel, wird trotzdem
                                                   // auf die Pruefgeschwindigkeit umgeschaltet (sonst faehrt der
                                                   // ganze Test mit 1 mm/min, z. B. wenn die Kamera keine Dehnung sieht)
 constexpr double BRUCH_KRAFT_ANTEIL = 0.5;        // Bruch = Kraft faellt unter 50 % der Hoechstkraft ...

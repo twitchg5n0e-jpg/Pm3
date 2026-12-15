@@ -176,7 +176,7 @@ Ablauf angelehnt an ISO 527.
   nicht als Dehnung.
 - **Messlänge L0** = Abstand der zwei Linien bei Vorkraft, gemessen von der Kamera (wie ein Video-Extensometer).
   Die eingegebene Probenlänge wird nur ohne Kamerawert benutzt.
-- **Geschwindigkeit**: bis 0.25 % Dehnung mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
+- **Geschwindigkeit**: bis 5 % Dehnung (Ende des E-Modul-Fensters 0.5 … 5 %) mit der E-Modul-Geschwindigkeit (`set egeschwindigkeit`), danach mit der
   Prüfgeschwindigkeit (`set geschwindigkeit`). Umgerechnet über `WEG_PRO_SCHRITT_MM` in `pins.hpp`: gemessen 0.901 mm
   pro Motorumdrehung (Riemen nominell 2.2 : 1, Spindel 2 mm), 200 Schritte × 1/16 Mikroschritt → 0.000282 mm pro Schritt,
   höchstens 84 mm/min.

@@ -75,8 +75,8 @@ def main():
     fehler = np.array(fehler)
     print(f"Groesster Fehler {np.abs(fehler).max() * 1000:.1f} um, Status: {messung.status}")
 
-    # 3. Was heisst das fuer den E-Modul (Fenster 0.05 % ... 0.25 % Dehnung)?
-    fenster_mm = L0_MM * 0.002
+    # 3. Was heisst das fuer den E-Modul (Fenster 0.5 % ... 5 % Dehnung)?
+    fenster_mm = L0_MM * 0.045
     print(f"\nE-Modul-Fenster bei L0 = {L0_MM:.0f} mm Markenabstand: {fenster_mm * 1000:.0f} um Weg")
     print(f"Rauschen pro Bild {rauschen * 1000:.1f} um = {rauschen / fenster_mm * 100:.0f} % des Fensters")
     return 0
