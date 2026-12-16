@@ -181,7 +181,7 @@ def pdf(pfad_csv):
                 x = [E_VON_PROZENT, min(E_BIS_PROZENT, eps_max)]
                 y = [e_modul / 100 * xi + achse for xi in x]
                 ax.plot(x, y, "--", color=FARBE_HILFE, lw=1.5,
-                        label=f"E = {e_modul:.0f} MPa (R² = {wert('R²'):.4f})")
+                        label=f"E = {e_modul:.1f} MPa (R² = {wert('R²'):.4f})")
             ax.set_xlim(left=0)
             ax.set_ylim(bottom=0, top=sig_max * 1.1 or 1)
             if ax.get_legend_handles_labels()[0]:
