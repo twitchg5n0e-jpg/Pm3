@@ -135,6 +135,16 @@ def csv_lesen(pfad):
     return {"SPECIMEN": probe, "RESULTS": ergebnis, "_roh": roh}, spalten, einheiten, daten
 
 
+def e_modul(pfad_csv):
+    """E-Modul des Tests (MPa) und R² der Geraden, genau wie im Diagramm-PDF (gleiche Glättung, 0,5 ... 5 %).
+    Für die Ergebnis-Ansicht auf dem Handy, damit dort derselbe Wert steht wie im Diagramm.
+    None, wenn zu wenige Punkte im Bereich liegen."""
+    ergebnis = csv_lesen(pfad_csv)[0].get("RESULTS", {})
+    if "Young's modulus E" not in ergebnis:
+        return None
+    return float(ergebnis["Young's modulus E"][0]), float(ergebnis["R²"][0])
+
+
 def _achse(ax, daten, einheit, x, y, roh=None):
     if roh:   # ungeglättete Messwerte hell dahinter: man sieht, was die Glättung gemacht hat
         ax.plot(roh[x], roh[y], color=FARBE_ROH, linewidth=0.8, label="Measured")

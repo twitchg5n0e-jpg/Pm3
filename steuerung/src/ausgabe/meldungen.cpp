@@ -80,8 +80,8 @@ void datenstrom() {
 void ergebnis() {
     std::string text = test.grund;
     char teil[120];
-    std::snprintf(teil, sizeof teil, " · Fmax %.1f N · Rm %.2f MPa bei %.2f %%", test.maxKraft, test.maxSpannung,
-                  test.dehnungBeiMaxKraft);
+    // Kein Rm in der Zeile: Auf dem Handy steht statt Rm der E-Modul (rechnet der Webserver aus der CSV, wie im PDF)
+    std::snprintf(teil, sizeof teil, " · Fmax %.1f N bei %.2f %%", test.maxKraft, test.dehnungBeiMaxKraft);
     text += teil;
     if (test.bruch) std::snprintf(teil, sizeof teil, " · Bruch bei %.2f %% (%.2f MPa)", test.bruchDehnung, test.bruchSpannung);
     else std::snprintf(teil, sizeof teil, " · kein Bruch");

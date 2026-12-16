@@ -41,7 +41,7 @@ KAMERA_WECHSEL_S = 2  # so lange ohne Bild, dann darf eine andere Verbindung die
 HEARTBEAT_S = 10     # so oft ein Ping an jedes Handy; kommt keine Antwort, wird die Verbindung geschlossen
 MAX_NACHRICHT = 16 * 1024 * 1024   # grösste Nachricht vom Handy (ein ganzes 4K-Bild kann über 4 MB haben)
 
-cpp = CppVerbindung()   # eine Verbindung zu C++ für alle Handys
+cpp = CppVerbindung(MESSUNGEN)   # eine Verbindung zu C++ für alle Handys
 
 
 class Kameraauswertung:
@@ -375,6 +375,9 @@ async def diagramme_herunterladen(request):
 async def beim_start(app):
     """Verbindung zu C++ im Hintergrund starten. Die Aufgabe in app merken, sonst kann Python sie wegräumen."""
     app["cpp"] = asyncio.create_task(cpp.laufen())
+    # diagramme (matplotlib) schon jetzt im Hintergrund laden: Am Testende rechnet es den E-Modul fürs Handy,
+    # und das erste Laden dauert auf dem Pi ein paar Sekunden
+    app["diagramme"] = asyncio.create_task(asyncio.to_thread(__import__, "diagramme"))
 
 
 def main():

@@ -237,7 +237,7 @@
 <section class="karte" data-ansicht="ende">
   <h2 id="endeTitel">Ergebnis</h2>
   <div class="werte">
-    <div class="wert gross"><span>Zugfestigkeit Rm (MPa)</span><b id="maxSpannung">–</b></div>
+    <div class="wert gross"><span>E-Modul (MPa, 0,5–5 %)</span><b id="eModul">–</b></div>
     <div class="wert"><span>Max. Kraft (N)</span><b id="maxKraft">–</b></div>
     <div class="wert"><span>Dehnung bei Fmax (%)</span><b id="dehnungFmax">–</b></div>
     <div class="wert"><span>Bruchdehnung (%)</span><b id="bruchDehnung">–</b></div>
@@ -396,7 +396,7 @@ function testLaden() {
     // Ein Test von vor Stunden gehört sicher nicht mehr zum Zustand der Steuerung
     if (!t || !Array.isArray(t.messwerte) || Date.now() - (t.testStart || 0) > 12 * 3600e3) return;
     ({ messwerte, max, kennwerte, csvName, testStart } = t);
-    $('ergebnis').textContent = t.ergebnis || '';
+    zeigeErgebnis(t.ergebnis);
     // Wie nach einem kurzen Verbindungsabbruch: meldet C++ denselben Zustand (z. B. PRUEFUNG oder ENDE), bleiben
     // die Punkte im Diagramm. Ein neuer Test hat eine andere CSV (siehe verbindeSteuerung).
     zustandVorTrennung = t.zustand || '';
@@ -568,11 +568,20 @@ function zeigeAnsicht() {
 // Ergebnis-Ansicht füllen: Kennwerte von C++ (wie in der CSV), solange keine da sind die eigenen Maxima
 function zeigeKennwerte() {
   const k = kennwerte, zahl = (v, n) => v > 0 ? v.toFixed(n) : '–';   // 0 = nicht bestimmbar
-  $('maxSpannung').textContent = (k ? k.rm_mpa : max.spannung).toFixed(2);
+  // E-Modul: rechnet der Webserver aus der CSV, genau wie im Diagramm-PDF (diagramme.py, 0,5 ... 5 % Dehnung)
+  $('eModul').textContent = k && k.e_modul_mpa > 0 ? k.e_modul_mpa.toFixed(1) : '–';
   $('maxKraft').textContent = (k ? k.fmax_n : max.kraft).toFixed(1);
   $('dehnungFmax').textContent = k ? k.dehnung_fmax_prozent.toFixed(2) : '–';
   $('bruchDehnung').textContent = k ? (k.bruch ? k.bruchdehnung_prozent.toFixed(2) : 'kein Bruch') : '–';
   $('anzahl').textContent = k ? k.punkte : messwerte.length;
+}
+
+// Zusammenfassung unter den Kennwerten: Text von C++, ohne Rm (alte Steuerung schickt es noch), dazu der E-Modul.
+// Darf mehrmals laufen (z. B. mit dem gemerkten Text nach dem Neuladen): ein alter E-Teil wird erst entfernt.
+function zeigeErgebnis(text) {
+  text = (text || '').replace(/ · Rm [-\d.]+ MPa bei/, ' bei').replace(/ · E-Modul [^·]*$/, '');
+  if (text && kennwerte && kennwerte.e_modul_mpa > 0) text += ` · E-Modul ${kennwerte.e_modul_mpa.toFixed(1)} MPa`;
+  $('ergebnis').textContent = text;
 }
 
 // Eine Nachricht von C++ verarbeiten, z. B. {zustand: 'PRUEFUNG', kraft: 12.3, weg: 0.45}:
@@ -641,9 +650,9 @@ function verbindeSteuerung() {
     }
     // Andere CSV als die gemerkte: ein neuer Test (die gemerkten Punkte nach dem Neuladen gehören zum alten)
     if (d.csv && csvName && d.csv !== csvName) { neueMessung(); if (zustandVorTrennung === 'PRUEFUNG') zustandVorTrennung = ''; }
-    if (d.ergebnis) $('ergebnis').textContent = d.ergebnis;
+    if (d.ergebnis) zeigeErgebnis(d.ergebnis);
     if (d.csv) csvName = d.csv;
-    if (d.kennwerte) { kennwerte = d.kennwerte; if (ansicht === 'ende') zeigeKennwerte(); }
+    if (d.kennwerte) { kennwerte = d.kennwerte; zeigeErgebnis($('ergebnis').textContent); if (ansicht === 'ende') zeigeKennwerte(); }
     if (d.csv || d.ergebnis || d.kennwerte) testSpeichern(true);
     // Hinweis der Steuerung (z. B. warum ein Befehl abgelehnt wurde): dort anzeigen, wo man gerade ist.
     // Ein leerer Hinweis loescht ihn wieder (z. B. Kamera liefert wieder Werte).
